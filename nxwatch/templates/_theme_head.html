@@ -1,0 +1,6 @@
+<meta name="color-scheme" content="light dark">
+<script>
+  /* Apply a saved theme before the page paints, to avoid a flash of the wrong colors. */
+  try { var t = localStorage.getItem('nxwatch-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<script src="/static/theme.js?v={{ version }}" defer></script>

@@ -7,6 +7,7 @@
 {% if refresh %}<meta http-equiv="refresh" content="5">{% endif %}
 <link rel="icon" href="/static/icon.svg?v={{ version }}" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css?v={{ version }}">
+{% include "_theme_head.html" %}
 </head>
 <body>
 <div class="layout">
@@ -31,6 +32,11 @@
       <form method="post" action="/logout"><button class="signout" type="submit">Sign out</button></form>
     </div>
     {% endif %}
+    <div class="theme-switch" role="group" aria-label="Color theme">
+      <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+      <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+    </div>
     <div class="version">NXwatch {{ version }}</div>
   </div>
 </nav>

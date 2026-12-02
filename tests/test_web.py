@@ -87,3 +87,14 @@ def test_cross_site_post_blocked(app_env):
 def test_watch_validation(app_env):
     r = app_env.post("/watches/save", data={"name": "", "freq": "cron", "cron": "nope"}, follow_redirects=False)
     assert "err=" in r.headers["location"]
+
+
+def test_theme_assets(app_env):
+    page = app_env.get("/").text
+    assert 'data-theme-choice="dark"' in page and "/static/theme.js" in page
+    assert "nxwatch-theme" in page  # applied before paint
+    css = app_env.get("/static/style.css").text
+    assert ':root[data-theme="dark"]' in css and "prefers-color-scheme: dark" in css
+    assert app_env.get("/static/theme.js").status_code == 200
+    login = app_env.__class__(app_env.app).get("/login").text
+    assert "/static/theme.js" in login
