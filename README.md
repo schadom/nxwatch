@@ -79,7 +79,7 @@ Everything else, including DNS resolvers and SMTP, is set in the web UI and stor
 
   `python -m nxwatch list-users` lists all accounts.
 
-Upgrading from 0.1.x, which used HTTP basic auth: if `NXWATCH_USERNAME` and `NXWATCH_PASSWORD` are still set, they become the first admin account, so you can sign in as before. You can remove them afterwards.
+Upgrading from 0.1.0, which used HTTP basic auth: if `NXWATCH_USERNAME` and `NXWATCH_PASSWORD` are still set, they become the first admin account, so you can sign in as before. You can remove them afterwards.
 
 ### Behind a reverse proxy
 
