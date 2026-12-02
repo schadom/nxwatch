@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NXwatch – {% block title %}{% endblock %}</title>
+{% if refresh %}<meta http-equiv="refresh" content="5">{% endif %}
+<link rel="icon" href="{{ url_for('static', path='icon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar" aria-label="Main">
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg>
+    <span class="wordmark"><span class="nx">NX</span>watch</span>
+  </div>
+  <a href="/" {% if active == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+  <a href="/domains" {% if active == 'domains' %}aria-current="page"{% endif %}>Domains</a>
+  <a href="/jobs" {% if active == 'jobs' %}aria-current="page"{% endif %}>Scan jobs{% if running_count %}<span class="badge">{{ running_count }}<span class="sr-only"> running</span></span>{% endif %}</a>
+  <a href="/watches" {% if active == 'watches' %}aria-current="page"{% endif %}>Scan settings</a>
+  <a href="/settings" {% if active == 'settings' %}aria-current="page"{% endif %}>DNS &amp; notifications</a>
+  <div class="sidebar-foot">NXwatch {{ version }}</div>
+</nav>
+<main class="content">
+  {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
+  {% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</div>
+</body>
+</html>

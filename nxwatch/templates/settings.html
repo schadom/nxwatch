@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}DNS and notifications{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>DNS &amp; notifications</h1>
+    <p class="lead">Which servers answer the lookups, and how you hear about changes.</p>
+  </div>
+</header>
+
+<section class="card stack">
+  <div class="card-head">
+    <h2>DNS resolvers</h2>
+    <form method="post" action="/settings/resolvers/test"><button class="btn" type="submit">Test all</button></form>
+  </div>
+  <p class="small">Lookups rotate across the enabled resolvers. Use unfiltered resolvers only: a filtering one (such as 9.9.9.9 or 1.1.1.2) answers blocked domains with “does not exist”, which looks like a free name.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Enabled</th><th scope="col">Address</th><th scope="col">Provider</th><th scope="col">Type</th><th scope="col">Test result</th><th scope="col">Reply</th><th scope="col" class="r"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for r in resolvers %}
+      <tr>
+        <td><form method="post" action="/settings/resolvers/{{ r.id }}/toggle"><button class="toggle {{ 'on' if r.enabled }}" type="submit" aria-pressed="{{ 'true' if r.enabled else 'false' }}" aria-label="Use {{ r.address }}"><span></span></button></form></td>
+        <td class="mono">{{ r.address }}</td>
+        <td>{{ r.provider or '—' }}</td>
+        <td class="small">{{ 'Recursive' if r.recursive else 'Authoritative' }}</td>
+        <td>{% if r.last_result == 'Working' %}<span class="pill ok">Working</span>{% elif r.last_result %}<span class="pill bad">{{ r.last_result }}</span>{% else %}<span class="muted">Not tested</span>{% endif %}</td>
+        <td>{{ (r.last_ms|int|string + ' ms') if r.last_ms else '—' }}</td>
+        <td class="r"><form method="post" action="/settings/resolvers/{{ r.id }}/delete" onsubmit="return confirm('Remove {{ r.address }}?')"><button class="btn icon" type="submit" aria-label="Remove {{ r.address }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">No resolvers. Add at least one.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/settings/resolvers/add" class="row end-align">
+    <div class="field grow"><label for="r-add">Add resolver</label><input id="r-add" class="mono" type="text" name="address" placeholder="IP address, e.g. 9.9.9.10" required></div>
+    <div class="field grow"><label for="r-prov">Provider (optional)</label><input id="r-prov" type="text" name="provider"></div>
+    <div class="field grow"><label for="r-mode">Server type</label>
+      <select id="r-mode" name="mode"><option value="recursive">Recursive resolver</option><option value="authoritative">Authoritative for the domain ending (no recursion)</option></select></div>
+    <button class="btn dark" type="submit">Test and add</button>
+  </form>
+</section>
+
+<form method="post" action="/settings/smtp" class="card stack">
+  <h2>Email (SMTP)</h2>
+  <div class="grid3">
+    <div class="field"><label for="s-host">Server</label><input id="s-host" type="text" name="smtp_host" value="{{ s.smtp_host }}" placeholder="mail.example.com"></div>
+    <div class="field"><label for="s-port">Port</label><input id="s-port" type="number" name="smtp_port" value="{{ s.smtp_port }}"></div>
+    <div class="field"><label for="s-sec">Encryption</label>
+      <select id="s-sec" name="smtp_security">
+        {% for v, l in [('starttls','STARTTLS (usually port 587)'),('ssl','SSL/TLS (usually port 465)'),('none','None')] %}<option value="{{ v }}" {% if s.smtp_security == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="s-user">Username</label><input id="s-user" type="text" name="smtp_user" value="{{ s.smtp_user }}" autocomplete="username"></div>
+    <div class="field"><label for="s-pass">Password</label><input id="s-pass" type="password" name="smtp_password" autocomplete="new-password" placeholder="{{ 'Saved; leave empty to keep it' if has_password else '' }}">
+      {% if has_password %}<label class="check small"><input type="checkbox" name="clear_password" value="1"> Remove saved password</label>{% endif %}</div>
+    <div class="field"><label for="s-from">From</label><input id="s-from" type="text" name="mail_from" value="{{ s.mail_from }}" placeholder="NXwatch &lt;nxwatch@example.com&gt;"></div>
+  </div>
+  <div class="field"><label for="s-to">Send to (comma-separated)</label><input id="s-to" type="text" name="mail_to" value="{{ s.mail_to }}" placeholder="you@example.com"></div>
+  <div class="row between">
+    <span class="small muted">{% if s.last_test_mail %}Last test email sent {{ s.last_test_mail|dt }}{% endif %}</span>
+    <span class="actions">
+      <button class="btn" type="submit" name="action" value="test">Save and send test email</button>
+      <button class="btn primary" type="submit" name="action" value="save">Save</button>
+    </span>
+  </div>
+</form>
+
+<form method="post" action="/settings/notify" class="card stack">
+  <h2>When to email</h2>
+  <div class="grid2 tight">
+    <label class="check"><input type="checkbox" name="notify_every_run" value="1" {% if s.notify_every_run == '1' %}checked{% endif %}> Send a report after every run</label>
+    <label class="check"><input type="checkbox" name="notify_only_changes" value="1" {% if s.notify_only_changes == '1' %}checked{% endif %}> …but only when something changed</label>
+    <label class="check"><input type="checkbox" name="notify_include_registered" value="1" {% if s.notify_include_registered == '1' %}checked{% endif %}> Include newly registered names</label>
+    <label class="check"><input type="checkbox" name="notify_failures" value="1" {% if s.notify_failures == '1' %}checked{% endif %}> Warn when a scan fails or many lookups fail</label>
+  </div>
+  <div class="field"><label for="s-wanted">Wanted names: send a separate alert the moment one becomes free (one per line)</label>
+    <textarea id="s-wanted" name="wanted" rows="4" class="mono" placeholder="qty.at">{{ s.wanted }}</textarea></div>
+  <div class="row between"><span></span><button class="btn primary" type="submit">Save settings</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,100 @@
+# NXwatch
+
+NXwatch watches domain name spaces, such as every 3-letter `.at` name, and tells you when a name **becomes free** or **gets registered**. It runs as a single Docker image with a web interface, a built-in scheduler and email notifications.
+
+It works by asking DNS, not the registry: a name whose lookup returns `NXDOMAIN` has no entry in its zone and is a **candidate** for registration. Always confirm a name with the registry or a registrar before you rely on it, since a name can be registered without being in DNS, or held in a waiting period.
+
+## Features
+
+- **Watches:** pick domain endings (`.at`, `.co.at`, `.com`, any other), name lengths (1–7) and characters (letters, digits, hyphens), with optional patterns (`?a?a`) and excluded characters. Each watch has its own schedule (daily, weekly, cron or manual).
+- **Careful scanning:** lookups rotate across your DNS resolvers, failed lookups are retried on a different resolver, and every change is confirmed by asking all resolvers before it is reported. Failed lookups never produce false alerts.
+- **Scan jobs:** live progress, time left and lookup rate for the running scan, a queue, cancel buttons and a full history. Scans run one at a time.
+- **Domain browser:** free, registered, became free, newly registered and unclear names, with search, patterns, filters and CSV export.
+- **Dashboard:** free domains over time and changes per day, across all watches or per watch.
+- **Email:** SMTP with STARTTLS, SSL/TLS or none, with authentication. Reports after each run, warnings when scans fail, and instant alerts for names on your wanted list.
+
+## Quick start
+
+```bash
+docker run -d --name nxwatch \
+  -p 8080:8080 \
+  -v nxwatch-data:/data \
+  -e TZ=Europe/Vienna \
+  -e NXWATCH_USERNAME=admin \
+  -e NXWATCH_PASSWORD='choose-a-password' \
+  --restart unless-stopped \
+  ghcr.io/schadom/nxwatch:latest
+```
+
+Then open <http://localhost:8080>, create a watch under **Scan settings**, and set up email under **DNS & notifications**. The first run of a watch builds a baseline; changes are reported from the second run on.
+
+### Docker Compose
+
+```yaml
+services:
+  nxwatch:
+    image: ghcr.io/schadom/nxwatch:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - nxwatch-data:/data
+    environment:
+      TZ: Europe/Vienna
+      NXWATCH_USERNAME: admin
+      NXWATCH_PASSWORD: choose-a-password
+
+volumes:
+  nxwatch-data:
+```
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `TZ` | `UTC` | Time zone for schedules and displayed times |
+| `NXWATCH_USERNAME`, `NXWATCH_PASSWORD` | empty | Enable HTTP basic auth for the web UI. **Set these** unless the UI is only reachable by you, because it stores your SMTP password. |
+| `NXWATCH_DATA_DIR` | `/data` | Where the SQLite database lives; mount a volume here |
+| `NXWATCH_PORT` | `8080` | Port of the web server inside the container |
+| `NXWATCH_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Reverse proxies whose `X-Forwarded-*` headers are trusted |
+| `NXWATCH_SCHEDULER_TICK` | `30` | Seconds between schedule checks |
+
+Everything else, including DNS resolvers and SMTP, is set in the web UI and stored in the database.
+
+## DNS resolvers
+
+The defaults are Cloudflare (`1.1.1.1`, `1.0.0.1`), Google (`8.8.8.8`, `8.8.4.4`) and Quad9's unfiltered service (`9.9.9.10`).
+
+- **Use unfiltered resolvers only.** Filtering resolvers such as `9.9.9.9` or `1.1.1.2` answer blocked domains with `NXDOMAIN`, which looks like a free name.
+- **Confirmation needs at least three answers** in the default mode, so keep at least three resolvers enabled.
+- **Mind the load.** A full 4-letter scan is about 457,000 lookups. At 10 parallel lookups that is roughly 35 per second and 3.5–4 hours. Large watches are best run weekly.
+- If your network only allows certain DNS servers, list exactly those.
+- A server marked **authoritative** is queried without recursion, which is useful if you can reach the name servers of the domain ending directly.
+
+## How a scan works
+
+1. **Scan:** every name is looked up once, with resolvers assigned round-robin.
+2. **Retry:** names without a clear answer (`SERVFAIL`, timeout) are retried on the next resolver.
+3. **Compare:** results are compared with the saved state. Names that still have no clear answer keep their previous status.
+4. **Confirm:** every name whose status changed is checked with all enabled resolvers. By default it only counts if every resolver that answers agrees, with at least three answers. Unsure names keep their status and are checked again next run.
+5. **Report:** state, history and changes are saved, and emails are sent.
+
+Cancelling a scan discards its results, so the saved state always reflects the last complete run.
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+NXWATCH_DATA_DIR=./data python -m nxwatch   # http://localhost:8080
+```
+
+## Releases and images
+
+GitHub Actions runs the tests and builds a multi-architecture image (`linux/amd64`, `linux/arm64`) for every push to `main` and every `v*` tag, and publishes it to the GitHub Container Registry:
+
+- `ghcr.io/schadom/nxwatch:latest`: the latest `main`
+- `ghcr.io/schadom/nxwatch:1.2.3` and `:1.2`: from a tag `v1.2.3`
+- `ghcr.io/schadom/nxwatch:sha-…`: every build
+
+New GHCR packages are private by default. To pull without logging in, set the package to public under the repository's **Packages** settings.

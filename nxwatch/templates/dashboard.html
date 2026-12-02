@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="lead">Overview of all watches and the latest changes.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/jobs">Scan jobs</a>
+  </div>
+</header>
+
+{% if not watches %}
+<section class="card empty">
+  <h2>No watches yet</h2>
+  <p>A watch is one scan: which domain endings, which name lengths and characters, and when to run.</p>
+  <a class="btn primary" href="/watches?id=new">Create your first watch</a>
+</section>
+{% else %}
+<section class="stats" aria-label="Key numbers">
+  <div class="card stat">
+    <span class="stat-label">Free domains</span>
+    <span class="stat-value">{{ free_total|n }}</span>
+    <span class="stat-sub">of {{ scanned_total|n }} scanned names · all watches</span>
+  </div>
+  <div class="card stat">
+    <span class="stat-label">Became free (last runs)</span>
+    <span class="stat-value free">{{ became_free|n }}</span>
+    <span class="stat-sub">latest completed run of each watch</span>
+  </div>
+  <div class="card stat">
+    <span class="stat-label">Registered (last runs)</span>
+    <span class="stat-value taken">{{ newly_registered|n }}</span>
+    <span class="stat-sub">latest completed run of each watch</span>
+  </div>
+  <div class="card stat">
+    <span class="stat-label">Watches</span>
+    <span class="stat-value">{{ watches|length }}</span>
+    <span class="stat-sub">{{ active_watches }} active{% if next_run %} · next run {{ next_run.isoformat()|dt }}{% endif %}</span>
+  </div>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head">
+      <h2>Free domains over time</h2>
+      <form method="get" class="inline">
+        <label for="chart-watch">Watch</label>
+        <select id="chart-watch" name="chart_watch" onchange="this.form.submit()">
+          <option value="all" {% if chart_watch == 'all' %}selected{% endif %}>All watches</option>
+          {% for w in watches %}<option value="{{ w.id }}" {% if chart_watch == w.id|string %}selected{% endif %}>{{ w.name }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn small" type="submit">Show</button></noscript>
+      </form>
+    </div>
+    {% if line_svg %}{{ line_svg|safe }}{% else %}<p class="muted">The chart appears after the first completed scan.</p>{% endif %}
+    <p class="note">One point per day; hover a point for the exact count.</p>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <h2>Changes per day</h2>
+      <div class="legend"><span><i class="sw free"></i>Became free</span><span><i class="sw taken"></i>Registered</span></div>
+    </div>
+    {% if bar_svg %}{{ bar_svg|safe }}{% else %}<p class="muted">Changes appear from the second completed scan of a watch.</p>{% endif %}
+    <p class="note">Follows the watch selected on the left.</p>
+  </div>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head"><h2>Latest changes</h2><a href="/domains?tab=became_free">See all</a></div>
+    {% if changes %}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Domain</th><th scope="col">Change</th><th scope="col">Watch</th><th scope="col" class="r">Date</th></tr></thead>
+      <tbody>
+      {% for c in changes %}
+        <tr><td class="dom">{{ c.domain }}</td>
+          <td>{% if c.change == 'became_free' %}<span class="pill free">Became free</span>{% else %}<span class="pill taken">Registered</span>{% endif %}</td>
+          <td class="muted">{{ c.watch or '—' }}</td><td class="r muted">{{ c.at|dt }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="muted">No changes yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Watches</h2><a href="/watches">Manage</a></div>
+    {% for w in watches %}
+    <div class="watch-row">
+      <span class="dot {{ 'on' if w.enabled else 'off' }}"></span>
+      <div class="grow">
+        <div class="strong">{{ w.name }}</div>
+        <div class="muted small">{{ summary_line(w) }} · {{ schedule_label(w.schedule) if w.enabled else 'Paused' }} ·
+          {% if w.counts %}{{ w.counts.free|n }} free of {{ w.counts.scanned|n }}{% else %}{{ w.size|n }} names, not scanned yet{% endif %}</div>
+      </div>
+      <span class="small">{% if w.last %}{{ w.last.status|capitalize }}{% if w.last_duration %} · {{ w.last_duration|dur }}{% endif %}{% else %}Never run{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

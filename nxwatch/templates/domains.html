@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Domains{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Domains</h1>
+    <p class="lead">Browse every name a watch has checked, and what changed.</p>
+  </div>
+  <a class="btn" href="/domains.csv?{{ qs() }}">Export CSV</a>
+</header>
+
+<section class="card summary" aria-label="Summary">
+  <div>
+    <span class="stat-label">Free domains</span>
+    <span class="summary-value">{{ summary_free|n }} <span class="of">of {{ summary_scanned|n }} scanned names</span></span>
+  </div>
+  {% set share = (summary_free / summary_scanned * 100) if summary_scanned else 0 %}
+  <div class="meter" role="img" aria-label="{{ '%.1f'|format(share) }} percent free"><div style="width: {{ '%.1f'|format(share) }}%"></div></div>
+  <span class="small">{{ '%.1f'|format(share) }}% free · {% if p.watch == 'all' %}all watches{% else %}{% for w in watches %}{% if w.id|string == p.watch %}watch: {{ w.name }}{% endif %}{% endfor %}{% endif %}</span>
+</section>
+
+<nav class="tabs" aria-label="Domain lists">
+  {% for key, label, count in tabs %}
+  <a class="tab" href="/domains?{{ qs(tab=key, page=1) }}" {% if p.tab == key %}aria-current="page"{% endif %}>{{ label }}<span class="count">{{ count|n }}</span></a>
+  {% endfor %}
+</nav>
+
+<form class="card filters" method="get">
+  <input type="hidden" name="tab" value="{{ p.tab }}">
+  <div class="field"><label for="f-q">Search</label><input id="f-q" type="search" name="q" value="{{ p.q }}" placeholder="e.g. qty"></div>
+  <div class="field"><label for="f-pattern">Pattern</label><input id="f-pattern" type="text" name="pattern" value="{{ p.pattern }}" placeholder="? = any character, e.g. q?? or ?a?a"></div>
+  <div class="field"><label for="f-watch">Watch</label>
+    <select id="f-watch" name="watch">
+      <option value="all">All watches</option>
+      {% for w in watches %}<option value="{{ w.id }}" {% if p.watch == w.id|string %}selected{% endif %}>{{ w.name }}</option>{% endfor %}
+    </select></div>
+  <div class="field"><label for="f-since">Changed since</label><input id="f-since" type="date" name="since" value="{{ p.since }}"></div>
+  <label class="check"><input type="checkbox" name="hide_qxj" value="1" {% if p.hide_qxj %}checked{% endif %}> Hide names with q, x, j</label>
+  <button class="btn primary" type="submit">Apply</button>
+</form>
+
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Domain</th><th scope="col">Status</th><th scope="col">Since</th><th scope="col">Watch</th><th scope="col" class="r">Actions</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="dom">{{ r.domain }}</td>
+        <td>
+          {% if r.status == 'NXDOMAIN' %}<span class="pill free">Free</span>
+          {% elif r.status == 'NOERROR' %}<span class="pill taken">Registered</span>
+          {% elif r.status == 'became_free' %}<span class="pill new-free">Became free</span>
+          {% elif r.status == 'registered' %}<span class="pill new-taken">Newly registered</span>
+          {% else %}<span class="pill grey">{{ r.status }}</span>{% endif %}
+        </td>
+        <td>{{ r.since|dt }}</td>
+        <td class="muted">{{ r.watch or '—' }}</td>
+        <td class="r"><a href="https://rdap.org/domain/{{ r.domain }}" rel="noopener noreferrer" target="_blank">RDAP</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="muted">No names match. {% if not summary_scanned %}Run a scan first.{% endif %}</p>
+  {% endif %}
+  <div class="pager">
+    <span>{% if total %}{{ first|n }}–{{ last|n }} of {{ total|n }}{% else %}0 results{% endif %}</span>
+    <span class="actions">
+      {% if page > 1 %}<a class="btn" href="/domains?{{ qs(page=page-1) }}">Previous</a>{% endif %}
+      {% if page < pages %}<a class="btn" href="/domains?{{ qs(page=page+1) }}">Next</a>{% endif %}
+    </span>
+  </div>
+</section>
+{% endblock %}

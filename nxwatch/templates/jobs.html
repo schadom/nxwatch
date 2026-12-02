@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Scan jobs{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Scan jobs</h1>
+    <p class="lead">Scans that are running or waiting, and every scan that has finished. Scans run one at a time.</p>
+  </div>
+  {% if watches %}
+  <form method="post" action="/jobs/start" class="inline">
+    <label for="start-watch" class="sr-only">Watch to scan</label>
+    <select id="start-watch" name="watch_id">{% for w in watches %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select>
+    <button class="btn primary" type="submit">Start a scan</button>
+  </form>
+  {% endif %}
+</header>
+
+<section aria-labelledby="running-h" class="stack">
+  <h2 id="running-h">Running now</h2>
+  {% for j in running %}
+  <article class="card job {{ 'cancelling' if j.cancelling }}">
+    <div class="card-head">
+      <div class="job-title"><span class="dot on"></span>
+        <div><h3>{{ j.watch_name }}</h3>
+          <p class="muted small">Started {{ 'manually' if j.trigger == 'manual' else 'by schedule' }} · {{ j.started_at|dt }}</p></div>
+      </div>
+      {% if j.cancelling %}<span class="pill grey">Cancelling…</span>{% else %}
+      <form method="post" action="/jobs/{{ j.id }}/cancel" onsubmit="return confirm('Cancel this scan? Results from this run are discarded, and the saved state stays as it was after the last complete run.')">
+        <button class="btn danger" type="submit">Cancel scan</button>
+      </form>{% endif %}
+    </div>
+    <div class="progress-row"><strong>{{ j.checked|n }} of {{ j.total|n }} names checked</strong><span>{{ '%.1f'|format(j.pct) }}%</span></div>
+    <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.pct|round|int }}" aria-label="Progress of {{ j.watch_name }}"><div style="width: {{ '%.1f'|format(j.pct) }}%"></div></div>
+    <ol class="steps" aria-label="Steps">
+      {% for label, state in j.steps %}<li class="step {{ state }}">{{ loop.index }} · {{ label }}</li>{% endfor %}
+    </ol>
+    <dl class="facts">
+      <div><dt>Running for</dt><dd>{{ j.elapsed|dur }}</dd></div>
+      <div><dt>Time left (est.)</dt><dd>{{ j.remaining|dur if j.remaining is not none else '—' }}</dd></div>
+      <div><dt>Expected total</dt><dd>{{ j.expected|dur if j.expected is not none else '—' }}</dd></div>
+      <div><dt>Lookups per second</dt><dd>{{ '%.0f'|format(j.rate) }}</dd></div>
+      <div><dt>Failed so far</dt><dd>{{ j.failed|n }}</dd></div>
+    </dl>
+  </article>
+  {% else %}
+  <p class="card muted">No scan is running.</p>
+  {% endfor %}
+
+  <h3>Waiting</h3>
+  <div class="card list">
+    {% for q in queued %}
+    <div class="watch-row">
+      <div class="grow"><div class="strong">{{ q.watch_name }}</div><div class="muted small">Queued {{ 'manually' if q.trigger == 'manual' else 'by schedule' }} · {{ q.queued_at|dt }}</div></div>
+      <form method="post" action="/jobs/{{ q.id }}/cancel"><button class="btn small" type="submit">Remove from queue</button></form>
+    </div>
+    {% else %}
+    <p class="muted">Nothing is waiting. Scheduled scans join the queue when they are due.</p>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card" aria-labelledby="hist-h">
+  <h2 id="hist-h">History</h2>
+  {% if history %}
+  <div class="table-wrap"><table class="wide">
+    <thead><tr>
+      <th scope="col">Started</th><th scope="col">Watch</th><th scope="col">Duration</th>
+      <th scope="col" class="r">Names</th><th scope="col" class="r">Free</th><th scope="col" class="r">Became free</th>
+      <th scope="col" class="r">Registered</th><th scope="col" class="r">Failed</th><th scope="col">Result</th><th scope="col" class="r">Report</th>
+    </tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr>
+        <td class="nowrap">{{ (h.started_at or h.queued_at)|dt }}<span class="sub">{{ h.trigger|capitalize }}</span></td>
+        <td class="strong">{{ h.watch_name }}</td>
+        <td class="nowrap">{{ h.duration|dur }}</td>
+        <td class="r">{{ h.total|n }}</td>
+        <td class="r">{{ h.free|n }}</td>
+        <td class="r free-text">{{ h.became_free|n }}</td>
+        <td class="r taken-text">{{ h.newly_registered|n }}</td>
+        <td class="r">{{ h.failed|n }}</td>
+        <td>
+          {% if h.status == 'completed' and h.baseline %}<span class="pill grey">Baseline created</span>
+          {% elif h.status == 'completed' and h.unconfirmed %}<span class="pill warn">Completed · {{ h.unconfirmed|n }} unconfirmed</span>
+          {% elif h.status == 'completed' %}<span class="pill ok">Completed</span>
+          {% elif h.status == 'cancelled' %}<span class="pill grey">Cancelled</span>
+          {% else %}<span class="pill bad" title="{{ h.error or '' }}">Failed</span>{% endif %}
+        </td>
+        <td class="r">{% if h.report or h.error %}<a href="/runs/{{ h.id }}/report">View</a>{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="muted">No finished scans yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Scan settings{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Scan settings</h1>
+    <p class="lead">Each watch is one scan: which domains, which names, and when.</p>
+  </div>
+  <a class="btn primary" href="/watches?id=new">New watch</a>
+</header>
+
+<div class="split">
+  <section class="card list side" aria-label="Watches">
+    {% for x in watches %}
+    <a class="watch-link {{ 'current' if w.id == x.id }}" href="/watches?id={{ x.id }}">
+      <span class="dot {{ 'on' if x.enabled else 'off' }}"></span>
+      <span><span class="strong">{{ x.name }}</span>
+      <span class="muted small block">{{ summary_line(x) }} · {{ schedule_label(x.schedule) if x.enabled else 'paused' }}</span></span>
+    </a>
+    {% else %}
+    <p class="muted">No watches yet. Fill in the form to create one.</p>
+    {% endfor %}
+    {% if w.id is none and watches %}<div class="watch-link current"><span class="dot off"></span><span class="strong">New watch</span></div>{% endif %}
+  </section>
+
+  <div class="main-col">
+  <form method="post" action="/watches/save" class="stack" id="watch-form">
+    <input type="hidden" name="id" value="{{ w.id or '' }}">
+
+    <fieldset class="card">
+      <legend>What to scan</legend>
+      <div class="row">
+        <div class="field grow"><label for="w-name">Name</label><input id="w-name" name="name" type="text" value="{{ w.name }}" required placeholder="e.g. 3-letter .at"></div>
+        <label class="check end"><input type="checkbox" name="enabled" value="1" {% if w.enabled %}checked{% endif %}> Enabled</label>
+      </div>
+
+      <div class="field">
+        <span class="label">Domain endings</span>
+        <div class="chips">
+          {% for t in common_tlds %}
+          <label class="chip"><input type="checkbox" name="tlds" value="{{ t }}" {% if t in w.tlds %}checked{% endif %}><span>.{{ t }}</span></label>
+          {% endfor %}
+          <input class="chip-input" type="text" name="extra_tlds" value="{{ extra_tlds }}" aria-label="Other endings, comma-separated" placeholder="other, e.g. .co.uk, .gv.at">
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <span class="label">Name length</span>
+          <div class="chips">
+            {% for n in range(1, 8) %}
+            <label class="chip square"><input type="checkbox" name="lengths" value="{{ n }}" {% if n in w.lengths %}checked{% endif %}><span>{{ n }}</span></label>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">Characters</span>
+          <div class="chips">
+            <label class="chip"><input type="checkbox" name="charsets" value="letters" {% if 'letters' in w.charsets %}checked{% endif %}><span>Letters a–z</span></label>
+            <label class="chip"><input type="checkbox" name="charsets" value="digits" {% if 'digits' in w.charsets %}checked{% endif %}><span>Digits 0–9</span></label>
+            <label class="chip"><input type="checkbox" name="charsets" value="hyphen" {% if 'hyphen' in w.charsets %}checked{% endif %}><span>Hyphen (middle only)</span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field grow"><label for="w-incl">Only names matching (optional)</label><input id="w-incl" name="include_pattern" type="text" value="{{ w.include_pattern }}" placeholder="? = one character, * = any, e.g. ?a?a"></div>
+        <div class="field grow"><label for="w-excl">Skip names containing (optional)</label><input id="w-excl" name="exclude_chars" type="text" value="{{ w.exclude_chars }}" placeholder="e.g. qxj"></div>
+      </div>
+
+      <div class="estimate" id="estimate">
+        <div><span class="small">Names per run</span><strong id="est-total">{{ size|n }}</strong></div>
+        <div><span class="small">Estimated time</span><strong id="est-time">—</strong></div>
+        <span class="small grow" id="est-note">The estimate ignores the optional filters until you save.</span>
+      </div>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>When to scan</legend>
+      <div class="chips">
+        {% for val, label in [('daily','Daily'),('weekly','Weekly'),('cron','Custom (cron)'),('manual','Manual only')] %}
+        <label class="chip"><input type="radio" name="freq" value="{{ val }}" {% if sched.freq == val %}checked{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="row">
+        <div class="field"><label for="w-time">Start time</label><input id="w-time" type="time" name="time" value="{{ sched.time }}"></div>
+        <div class="field"><label for="w-day">Day (weekly)</label>
+          <select id="w-day" name="weekday">{% for d in weekdays %}<option value="{{ loop.index0 }}" {% if sched.weekday == loop.index0|string %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
+        <div class="field grow"><label for="w-cron">Cron expression (custom)</label><input id="w-cron" class="mono" type="text" name="cron" value="{{ sched.cron }}" placeholder="30 1 * * *"></div>
+      </div>
+      <p class="note">Times use the container's time zone (set <code>TZ</code>, e.g. Europe/Vienna).</p>
+    </fieldset>
+
+    <fieldset class="card">
+      <legend>Speed and accuracy</legend>
+      <div class="grid4">
+        <div class="field"><label for="w-par">Parallel lookups: <strong id="par-value">{{ w.parallel }}</strong></label>
+          <input id="w-par" type="range" name="parallel" min="1" max="50" value="{{ w.parallel }}">
+          <span class="note">Roughly 3.5 lookups per second each.</span></div>
+        <div class="field"><label for="w-timeout">Timeout per lookup (s)</label><input id="w-timeout" type="number" name="timeout" min="0.5" max="30" step="0.5" value="{{ w.timeout }}"></div>
+        <div class="field"><label for="w-retry">Retry failed lookups</label>
+          <select id="w-retry" name="retries">
+            {% for v, l in [(1,'Once, other resolver'),(2,'Twice'),(0,'Never')] %}<option value="{{ v }}" {% if w.retries == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label for="w-agree">Confirm a change when</label>
+          <select id="w-agree" name="confirm_mode">
+            {% for v, l in [('all','All answering resolvers agree (at least 3)'),('majority','Majority agrees'),('any','Any resolver')] %}<option value="{{ v }}" {% if w.confirm_mode == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+          </select></div>
+      </div>
+    </fieldset>
+
+    <div class="row between">
+      <span></span>
+      <span class="actions">
+        <button class="btn primary" type="submit">Save watch</button>
+      </span>
+    </div>
+  </form>
+
+  {% if w.id %}
+  <div class="row between">
+    <form method="post" action="/watches/{{ w.id }}/delete" onsubmit="return confirm('Delete this watch and all its saved results?')">
+      <button class="btn danger" type="submit">Delete watch</button>
+    </form>
+    <form method="post" action="/watches/{{ w.id }}/run"><button class="btn" type="submit">Run now</button></form>
+  </div>
+  {% endif %}
+  </div>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('watch-form');
+  function checked(name) { return Array.prototype.map.call(form.querySelectorAll('input[name="' + name + '"]:checked'), function (e) { return e.value; }); }
+  function update() {
+    var sets = checked('charsets'), k = 0;
+    if (sets.indexOf('letters') >= 0) k += 26;
+    if (sets.indexOf('digits') >= 0) k += 10;
+    var hy = sets.indexOf('hyphen') >= 0, per = 0;
+    checked('lengths').forEach(function (v) {
+      var n = parseInt(v, 10);
+      if (!k) return;
+      if (!hy || n <= 2) { per += Math.pow(k, n); return; }
+      var c = k * k * Math.pow(k + 1, n - 2);
+      if (n >= 5) c -= k * k * Math.pow(k + 1, n - 4);
+      per += c;
+    });
+    var extra = (form.extra_tlds.value || '').split(',').filter(function (s) { return s.trim(); }).length;
+    var total = per * (checked('tlds').length + extra);
+    var par = parseInt(form.parallel.value, 10) || 1;
+    document.getElementById('par-value').textContent = par;
+    var secs = total / (par * 3.5);
+    document.getElementById('est-total').textContent = total.toLocaleString('en-US');
+    document.getElementById('est-time').textContent = !total ? '—' : secs < 3600 ? Math.max(1, Math.round(secs / 60)) + ' min' : (secs / 3600).toFixed(1) + ' h';
+    var box = document.getElementById('estimate');
+    var long = secs > 6 * 3600;
+    box.classList.toggle('long', long);
+    document.getElementById('est-note').textContent = long
+      ? 'Longer than a night. Run it weekly, or split it into several watches.'
+      : 'Fits easily in one night at this speed. Optional filters reduce the count further.';
+  }
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  update();
+})();
+</script>
+{% endblock %}
