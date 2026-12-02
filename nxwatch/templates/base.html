@@ -20,9 +20,22 @@
   <a href="/jobs" {% if active == 'jobs' %}aria-current="page"{% endif %}>Scan jobs{% if running_count %}<span class="badge">{{ running_count }}<span class="sr-only"> running</span></span>{% endif %}</a>
   <a href="/watches" {% if active == 'watches' %}aria-current="page"{% endif %}>Scan settings</a>
   <a href="/settings" {% if active == 'settings' %}aria-current="page"{% endif %}>DNS &amp; notifications</a>
-  <div class="sidebar-foot">NXwatch {{ version }}</div>
+  {% if is_admin %}<a href="/users" {% if active == 'users' %}aria-current="page"{% endif %}>User management</a>{% endif %}
+  <div class="sidebar-foot">
+    {% if user %}
+    <div class="account">
+      <a class="account-link" href="/account" {% if active == 'account' %}aria-current="page"{% endif %}>
+        <span class="avatar" aria-hidden="true">{{ user.username[:1]|upper }}</span>
+        <span><span class="account-name">{{ user.username }}</span><span class="account-role">{{ roles[user.role] }}</span></span>
+      </a>
+      <form method="post" action="/logout"><button class="signout" type="submit">Sign out</button></form>
+    </div>
+    {% endif %}
+    <div class="version">NXwatch {{ version }}</div>
+  </div>
 </nav>
 <main class="content">
+  {% if user and not is_admin %}<div class="flash info" role="note">You're signed in with a read-only account: you can view everything but not change it.</div>{% endif %}
   {% if msg %}<div class="flash ok" role="status">{{ msg }}</div>{% endif %}
   {% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
   {% block content %}{% endblock %}

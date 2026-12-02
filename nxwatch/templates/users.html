@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}User management{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>User management</h1>
+    <p class="lead">Admins can change everything. Read-only users can view all pages but change nothing except their own password.</p>
+  </div>
+</header>
+
+{% if new_password %}
+<section class="card secret" role="alert" aria-labelledby="pw-h">
+  <h2 id="pw-h">Password for {{ new_password_user }}</h2>
+  <p>Copy it now and pass it on securely. It won't be shown again. {{ new_password_user }} will be asked to choose a new one at the next sign-in.</p>
+  <div class="secret-row">
+    <code id="new-password">{{ new_password }}</code>
+    <button class="btn small" type="button" onclick="navigator.clipboard.writeText(document.getElementById('new-password').textContent); this.textContent='Copied'">Copy</button>
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><h2>Users</h2><span class="muted small">{{ users|length }} {{ 'user' if users|length == 1 else 'users' }}</span></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Created</th><th scope="col">Last sign-in</th><th scope="col" class="r">Actions</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr>
+        <td class="strong">{{ u.username }}{% if u.id == user.id %} <span class="pill grey">You</span>{% endif %}{% if u.must_change %} <span class="pill warn">Must change password</span>{% endif %}</td>
+        <td>
+          <form method="post" action="/users/{{ u.id }}/role" class="inline">
+            <label class="sr-only" for="role-{{ u.id }}">Role of {{ u.username }}</label>
+            <select id="role-{{ u.id }}" name="role" onchange="this.form.submit()">
+              {% for key, label in roles.items() %}<option value="{{ key }}" {% if u.role == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <noscript><button class="btn small" type="submit">Save</button></noscript>
+          </form>
+        </td>
+        <td class="muted">{{ u.created_at|dt }}</td>
+        <td class="muted">{{ u.last_login|dt if u.last_login else 'Never' }}</td>
+        <td class="r nowrap">
+          <form method="post" action="/users/{{ u.id }}/reset" class="inline-block"
+                onsubmit="return confirm('Reset the password of {{ u.username }}? They will be signed out and get a new random password.')">
+            <button class="btn small" type="submit">Reset password</button>
+          </form>
+          {% if u.id != user.id %}
+          <form method="post" action="/users/{{ u.id }}/delete" class="inline-block"
+                onsubmit="return confirm('Delete the user {{ u.username }}?')">
+            <button class="btn small danger" type="submit">Delete</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<form method="post" action="/users/create" class="card stack">
+  <h2>Add a user</h2>
+  <div class="grid3">
+    <div class="field"><label for="u-name">Username</label><input id="u-name" name="username" type="text" required autocomplete="off"></div>
+    <div class="field"><label for="u-role">Role</label>
+      <select id="u-role" name="role"><option value="readonly">Read-only</option><option value="admin">Admin</option></select></div>
+  </div>
+  <div class="chips">
+    <label class="chip"><input type="radio" name="password_mode" value="generate" checked onchange="document.getElementById('pw-field').hidden = true"><span>Generate a password</span></label>
+    <label class="chip"><input type="radio" name="password_mode" value="set" onchange="document.getElementById('pw-field').hidden = false"><span>Set a password</span></label>
+  </div>
+  <div class="field" id="pw-field" hidden><label for="u-pass">Password</label>
+    <input id="u-pass" name="password" type="password" autocomplete="new-password" minlength="{{ min_length }}">
+    <span class="note">At least {{ min_length }} characters.</span></div>
+  <label class="check"><input type="checkbox" name="must_change" value="1" checked> Ask for a new password at the first sign-in</label>
+  <div class="row between"><span></span><button class="btn primary" type="submit">Add user</button></div>
+</form>
+{% endblock %}

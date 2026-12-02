@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NXwatch – Sign in</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login-body">
+<main class="login">
+  <div class="brand login-brand">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 12l6-6"/></svg>
+    <span class="wordmark"><span class="nx">NX</span>watch</span>
+  </div>
+  <form method="post" action="/login" class="card stack">
+    <h1>Sign in</h1>
+    {% if error %}<div class="flash err" role="alert">{{ error }}</div>{% endif %}
+    {% if err %}<div class="flash err" role="alert">{{ err }}</div>{% endif %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field"><label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" value="{{ username }}" required autofocus></div>
+    <div class="field"><label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" type="submit">Sign in</button>
+    <p class="note">First start? The admin password is in the container log: <code>docker logs nxwatch</code></p>
+  </form>
+</main>
+</body>
+</html>
