@@ -6,7 +6,7 @@
     <h1>Scan settings</h1>
     <p class="lead">Each watch is one scan: which domains, which names, and when.</p>
   </div>
-  <a class="btn primary" href="/watches?id=new">New watch</a>
+  {% if is_admin %}<a class="btn primary" href="/watches?id=new">New watch</a>{% endif %}
 </header>
 
 <div class="split">
@@ -25,6 +25,7 @@
 
   <div class="main-col">
   <form method="post" action="/watches/save" class="stack" id="watch-form">
+    <fieldset class="plain stack" {% if not is_admin %}disabled{% endif %}>
     <input type="hidden" name="id" value="{{ w.id or '' }}">
 
     <fieldset class="card">
@@ -109,15 +110,18 @@
       </div>
     </fieldset>
 
+    {% if is_admin %}
     <div class="row between">
       <span></span>
       <span class="actions">
         <button class="btn primary" type="submit">Save watch</button>
       </span>
     </div>
+    {% endif %}
+    </fieldset>
   </form>
 
-  {% if w.id %}
+  {% if w.id and is_admin %}
   <div class="row between">
     <form method="post" action="/watches/{{ w.id }}/delete" onsubmit="return confirm('Delete this watch and all its saved results?')">
       <button class="btn danger" type="submit">Delete watch</button>

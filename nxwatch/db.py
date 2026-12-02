@@ -81,6 +81,24 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,     -- argon2id
+    role TEXT NOT NULL,              -- admin or readonly
+    must_change INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_login TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,     -- SHA-256 of the cookie token
+    user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
 """
 
 DEFAULT_RESOLVERS = [
@@ -134,6 +152,12 @@ def session():
         raise
     finally:
         conn.close()
+
+
+def init_schema() -> None:
+    """Create missing tables without touching runs (safe while the server is running)."""
+    with session() as conn:
+        conn.executescript(SCHEMA)
 
 
 def init() -> None:

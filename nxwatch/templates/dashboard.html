@@ -15,7 +15,7 @@
 <section class="card empty">
   <h2>No watches yet</h2>
   <p>A watch is one scan: which domain endings, which name lengths and characters, and when to run.</p>
-  <a class="btn primary" href="/watches?id=new">Create your first watch</a>
+  {% if is_admin %}<a class="btn primary" href="/watches?id=new">Create your first watch</a>{% else %}<p class="muted">An admin needs to create one.</p>{% endif %}
 </section>
 {% else %}
 <section class="stats" aria-label="Key numbers">

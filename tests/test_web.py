@@ -3,22 +3,6 @@
 import asyncio
 import threading
 
-import pytest
-
-
-@pytest.fixture()
-def app_env(tmp_path, monkeypatch):
-    from nxwatch import config
-
-    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
-    monkeypatch.setattr(config, "DB_PATH", tmp_path / "nxwatch.db")
-    from fastapi.testclient import TestClient
-
-    from nxwatch import web
-
-    with TestClient(web.app) as client:
-        yield client
-
 
 def run_scan_now(watch_id, truth):
     from nxwatch import db, dnscheck, scanner

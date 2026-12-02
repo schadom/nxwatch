@@ -7,9 +7,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 DATA_DIR = Path(os.environ.get("NXWATCH_DATA_DIR", "/data"))
 DB_PATH = DATA_DIR / "nxwatch.db"
 
-# Optional HTTP basic auth for the web UI. Both must be set to enable it.
+# Optional credentials for the first admin account. They are only used when the database has no
+# users yet; otherwise a random password is generated and written to the log.
 USERNAME = os.environ.get("NXWATCH_USERNAME", "")
 PASSWORD = os.environ.get("NXWATCH_PASSWORD", "")
+
+# How long a login stays valid (days).
+SESSION_DAYS = int(os.environ.get("NXWATCH_SESSION_DAYS", "14"))
 
 HOST = os.environ.get("NXWATCH_HOST", "0.0.0.0")
 PORT = int(os.environ.get("NXWATCH_PORT", "8080"))

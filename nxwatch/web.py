@@ -1,14 +1,12 @@
 """FastAPI web interface."""
 
 import asyncio
-import base64
 import csv
 import io
 import ipaddress
 import json
 import logging
 import re
-import secrets
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -20,7 +18,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __version__, charts, config, db, dnscheck, names, notify
+from . import __version__, auth, charts, config, db, dnscheck, names, notify
 from .jobs import manager, next_run, valid_cron
 
 log = logging.getLogger("nxwatch.web")
@@ -41,6 +39,7 @@ TABS = [
 @asynccontextmanager
 async def lifespan(app):
     db.init()
+    auth.ensure_admin()
     manager.start()
     yield
     manager.shutdown()
@@ -95,10 +94,14 @@ templates.env.globals["version"] = __version__
 
 def render(request: Request, name: str, **ctx):
     snap = manager.snapshot()
+    user = getattr(request.state, "user", None)
+    ctx["user"] = user
+    ctx["is_admin"] = bool(user and user["role"] == "admin")
+    ctx["roles"] = auth.ROLES
     ctx.setdefault("active", "")
     ctx["running_count"] = len(snap["running"])
-    ctx["msg"] = request.query_params.get("msg", "")
-    ctx["err"] = request.query_params.get("err", "")
+    ctx.setdefault("msg", request.query_params.get("msg", ""))
+    ctx.setdefault("err", request.query_params.get("err", ""))
     return templates.TemplateResponse(request, name, ctx)
 
 
@@ -108,26 +111,251 @@ def back(path: str, **params) -> RedirectResponse:
 
 
 # Security middleware ----------------------------------------------------------
+PUBLIC_PATHS = {"/login", "/healthz"}
+# Pages a user who must change their password can still reach.
+PASSWORD_CHANGE_PATHS = {"/account", "/account/password", "/logout"}
+# The only changes read-only users may make: their own password, and signing out.
+READONLY_POSTS = {"/account/password", "/logout"}
+
+
+def forbidden(request: Request, message: str):
+    return templates.TemplateResponse(
+        request, "forbidden.html",
+        {"message": message, "user": getattr(request.state, "user", None), "is_admin": False,
+         "roles": auth.ROLES, "running_count": 0, "active": "", "msg": "", "err": ""},
+        status_code=403,
+    )
+
+
+def safe_next(target: str) -> str:
+    """Only allow redirects to paths on this site."""
+    if target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return "/"
+
+
 @app.middleware("http")
 async def security(request: Request, call_next):
-    if request.url.path != "/healthz" and config.USERNAME and config.PASSWORD:
-        ok = False
-        header = request.headers.get("authorization", "")
-        if header.lower().startswith("basic "):
-            try:
-                user, _, pw = base64.b64decode(header[6:]).decode().partition(":")
-                ok = secrets.compare_digest(user, config.USERNAME) and secrets.compare_digest(pw, config.PASSWORD)
-            except (ValueError, UnicodeDecodeError):
-                ok = False
-        if not ok:
-            return Response("Authentication required", status_code=401, headers={"WWW-Authenticate": 'Basic realm="NXwatch"'})
+    path = request.url.path
+    request.state.user = None
     if request.method == "POST":
         # Reject cross-site form posts: Origin (or Referer) must match the host.
         source = request.headers.get("origin") or request.headers.get("referer")
         hosts = {request.headers.get("host", ""), request.headers.get("x-forwarded-host", "")}
         if source and urlparse(source).netloc not in hosts:
             return Response("Cross-site request blocked", status_code=403)
+
+    if path in PUBLIC_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+
+    token = request.cookies.get(auth.SESSION_COOKIE, "")
+    with db.session() as conn:
+        user = auth.session_user(conn, token)
+    if user is None:
+        if request.method == "GET" and not path.startswith("/api/"):
+            target = path + (("?" + request.url.query) if request.url.query else "")
+            query = "" if target == "/" else "?" + urlencode({"next": target})
+            return RedirectResponse("/login" + query, status_code=303)
+        return Response("Sign in first", status_code=401)
+    request.state.user = user
+
+    if user["must_change"] and path not in PASSWORD_CHANGE_PATHS:
+        if request.method == "GET":
+            return RedirectResponse("/account", status_code=303)
+        return Response("Choose a new password first", status_code=403)
+    if user["role"] != "admin":
+        if request.method == "POST" and path not in READONLY_POSTS:
+            return forbidden(request, "Your account is read-only, so you can look around but not change anything.")
+        if path.startswith("/users"):
+            return forbidden(request, "Only admins can manage users.")
     return await call_next(request)
+
+
+def set_session_cookie(response: Response, request: Request, token: str) -> None:
+    response.set_cookie(
+        auth.SESSION_COOKIE, token,
+        max_age=config.SESSION_DAYS * 86400,
+        httponly=True,
+        samesite="lax",
+        secure=request.url.scheme == "https",
+        path="/",
+    )
+
+
+# Sign in and out ---------------------------------------------------------------
+def client_key(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/"):
+    with db.session() as conn:
+        if auth.session_user(conn, request.cookies.get(auth.SESSION_COOKIE, "")):
+            return RedirectResponse(safe_next(next), status_code=303)
+    return templates.TemplateResponse(
+        request, "login.html", {"next": safe_next(next), "error": "", "username": "", "err": request.query_params.get("err", "")}
+    )
+
+
+@app.post("/login")
+async def login(request: Request):
+    form = await request.form()
+    username = str(form.get("username", "")).strip()
+    password = str(form.get("password", ""))
+    target = safe_next(str(form.get("next", "/")))
+    key = client_key(request)
+
+    def failed(message, status=200):
+        return templates.TemplateResponse(
+            request, "login.html", {"next": target, "error": message, "username": username, "err": ""}, status_code=status
+        )
+
+    if auth.limiter.blocked(key):
+        return failed("Too many failed attempts. Wait 15 minutes, then try again.", 429)
+
+    def check():
+        with db.session() as conn:
+            user = auth.authenticate(conn, username, password)
+            return (user, auth.create_session(conn, user["id"])) if user else (None, None)
+
+    user, token = await asyncio.to_thread(check)
+    if user is None:
+        auth.limiter.fail(key)
+        log.warning("Failed sign-in for %r from %s", username, key)
+        return failed("That username and password don't match.")
+    auth.limiter.reset(key)
+    response = RedirectResponse("/account" if user["must_change"] else target, status_code=303)
+    set_session_cookie(response, request, token)
+    return response
+
+
+@app.post("/logout")
+def logout(request: Request):
+    with db.session() as conn:
+        auth.end_session(conn, request.cookies.get(auth.SESSION_COOKIE, ""))
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(auth.SESSION_COOKIE, path="/")
+    return response
+
+
+@app.get("/account", response_class=HTMLResponse)
+def account_page(request: Request):
+    return render(request, "account.html", active="account", min_length=auth.MIN_PASSWORD_LENGTH)
+
+
+@app.post("/account/password")
+async def account_password(request: Request):
+    form = await request.form()
+    user = request.state.user
+    current = str(form.get("current", ""))
+    new = str(form.get("new", ""))
+    if new != str(form.get("confirm", "")):
+        return back("/account", err="The new passwords don't match.")
+    if new == current:
+        return back("/account", err="Choose a password that differs from the current one.")
+
+    def change():
+        with db.session() as conn:
+            if not auth.authenticate(conn, user["username"], current):
+                raise auth.AuthError("Your current password is not correct.")
+            auth.set_password(conn, user["id"], new)
+            return auth.create_session(conn, user["id"])
+
+    try:
+        token = await asyncio.to_thread(change)
+    except auth.AuthError as exc:
+        return back("/account", err=str(exc))
+    response = back("/", msg="Password changed. Other sessions of your account were signed out.")
+    set_session_cookie(response, request, token)
+    return response
+
+
+# User management ----------------------------------------------------------------
+def users_page_response(request: Request, new_password=None, new_password_user=None, msg=None):
+    with db.session() as conn:
+        users = auth.list_users(conn)
+    extra = {"msg": msg} if msg else {}
+    resp = render(
+        request, "users.html", active="users", users=users, new_password=new_password,
+        new_password_user=new_password_user, min_length=auth.MIN_PASSWORD_LENGTH, **extra,
+    )
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@app.get("/users", response_class=HTMLResponse)
+def users_page(request: Request):
+    return users_page_response(request)
+
+
+@app.post("/users/create")
+async def users_create(request: Request):
+    form = await request.form()
+    username = str(form.get("username", ""))
+    role = str(form.get("role", "readonly"))
+    generate = form.get("password_mode", "generate") == "generate"
+    password = auth.generate_password() if generate else str(form.get("password", ""))
+    must_change = bool(form.get("must_change"))
+
+    def create():
+        with db.session() as conn:
+            auth.create_user(conn, username, password, role, must_change=must_change)
+
+    try:
+        await asyncio.to_thread(create)
+    except auth.AuthError as exc:
+        return back("/users", err=str(exc))
+    if generate:
+        # Shown once on this page; never put a password into a URL.
+        return users_page_response(request, new_password=password, new_password_user=username.strip(),
+                                   msg=f"User {username.strip()} created.")
+    return back("/users", msg=f"User {username.strip()} created.")
+
+
+@app.post("/users/{user_id}/role")
+async def users_role(request: Request, user_id: int):
+    form = await request.form()
+    try:
+        with db.session() as conn:
+            auth.set_role(conn, user_id, str(form.get("role", "")))
+            name = auth.get_user(conn, user_id)["username"]
+    except auth.AuthError as exc:
+        return back("/users", err=str(exc))
+    return back("/users", msg=f"{name} is now {auth.ROLES[str(form.get('role'))].lower()}.")
+
+
+@app.post("/users/{user_id}/reset")
+async def users_reset(request: Request, user_id: int):
+    password = auth.generate_password()
+
+    def reset():
+        with db.session() as conn:
+            user = auth.get_user(conn, user_id)
+            if not user:
+                raise auth.AuthError("That user no longer exists.")
+            auth.set_password(conn, user_id, password, must_change=True)
+            return user["username"]
+
+    try:
+        name = await asyncio.to_thread(reset)
+    except auth.AuthError as exc:
+        return back("/users", err=str(exc))
+    # A reset signs the user out everywhere (for your own account, from the next page on).
+    return users_page_response(request, new_password=password, new_password_user=name,
+                               msg=f"Password of {name} reset.")
+
+
+@app.post("/users/{user_id}/delete")
+def users_delete(request: Request, user_id: int):
+    if user_id == request.state.user["id"]:
+        return back("/users", err="You can't delete your own account. Ask another admin to do it.")
+    try:
+        with db.session() as conn:
+            user = auth.get_user(conn, user_id)
+            auth.delete_user(conn, user_id)
+    except auth.AuthError as exc:
+        return back("/users", err=str(exc))
+    return back("/users", msg=f"User {user['username']} deleted.")
 
 
 @app.get("/healthz")

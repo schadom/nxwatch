@@ -6,7 +6,7 @@
     <h1>Scan jobs</h1>
     <p class="lead">Scans that are running or waiting, and every scan that has finished. Scans run one at a time.</p>
   </div>
-  {% if watches %}
+  {% if watches and is_admin %}
   <form method="post" action="/jobs/start" class="inline">
     <label for="start-watch" class="sr-only">Watch to scan</label>
     <select id="start-watch" name="watch_id">{% for w in watches %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select>
@@ -24,7 +24,7 @@
         <div><h3>{{ j.watch_name }}</h3>
           <p class="muted small">Started {{ 'manually' if j.trigger == 'manual' else 'by schedule' }} · {{ j.started_at|dt }}</p></div>
       </div>
-      {% if j.cancelling %}<span class="pill grey">Cancelling…</span>{% else %}
+      {% if j.cancelling %}<span class="pill grey">Cancelling…</span>{% elif not is_admin %}<span></span>{% else %}
       <form method="post" action="/jobs/{{ j.id }}/cancel" onsubmit="return confirm('Cancel this scan? Results from this run are discarded, and the saved state stays as it was after the last complete run.')">
         <button class="btn danger" type="submit">Cancel scan</button>
       </form>{% endif %}
@@ -51,7 +51,7 @@
     {% for q in queued %}
     <div class="watch-row">
       <div class="grow"><div class="strong">{{ q.watch_name }}</div><div class="muted small">Queued {{ 'manually' if q.trigger == 'manual' else 'by schedule' }} · {{ q.queued_at|dt }}</div></div>
-      <form method="post" action="/jobs/{{ q.id }}/cancel"><button class="btn small" type="submit">Remove from queue</button></form>
+      {% if is_admin %}<form method="post" action="/jobs/{{ q.id }}/cancel"><button class="btn small" type="submit">Remove from queue</button></form>{% endif %}
     </div>
     {% else %}
     <p class="muted">Nothing is waiting. Scheduled scans join the queue when they are due.</p>

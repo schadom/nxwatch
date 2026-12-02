@@ -12,6 +12,7 @@ It works by asking DNS, not the registry: a name whose lookup returns `NXDOMAIN`
 - **Domain browser:** free, registered, became free, newly registered and unclear names, with search, patterns, filters and CSV export.
 - **Dashboard:** free domains over time and changes per day, across all watches or per watch.
 - **Email:** SMTP with STARTTLS, SSL/TLS or none, with authentication. Reports after each run, warnings when scans fail, and instant alerts for names on your wanted list.
+- **Users:** sign-in with admin and read-only roles, argon2id password hashing, and a random admin password on first start.
 
 ## Quick start
 
@@ -20,13 +21,17 @@ docker run -d --name nxwatch \
   -p 8080:8080 \
   -v nxwatch-data:/data \
   -e TZ=Europe/Vienna \
-  -e NXWATCH_USERNAME=admin \
-  -e NXWATCH_PASSWORD='choose-a-password' \
   --restart unless-stopped \
   ghcr.io/schadom/nxwatch:latest
 ```
 
-Then open <http://localhost:8080>, create a watch under **Scan settings**, and set up email under **DNS & notifications**. The first run of a watch builds a baseline; changes are reported from the second run on.
+On the first start, NXwatch creates an `admin` account with a random password and prints it to the log:
+
+```bash
+docker logs -f nxwatch
+```
+
+Then open <http://localhost:8080>, sign in, and choose a new password when asked. Create a watch under **Scan settings** and set up email under **DNS & notifications**. The first run of a watch builds a baseline; changes are reported from the second run on.
 
 ### Docker Compose
 
@@ -41,8 +46,6 @@ services:
       - nxwatch-data:/data
     environment:
       TZ: Europe/Vienna
-      NXWATCH_USERNAME: admin
-      NXWATCH_PASSWORD: choose-a-password
 
 volumes:
   nxwatch-data:
@@ -53,13 +56,30 @@ volumes:
 | Variable | Default | Purpose |
 |---|---|---|
 | `TZ` | `UTC` | Time zone for schedules and displayed times |
-| `NXWATCH_USERNAME`, `NXWATCH_PASSWORD` | empty | Enable HTTP basic auth for the web UI. **Set these** unless the UI is only reachable by you, because it stores your SMTP password. |
+| `NXWATCH_USERNAME`, `NXWATCH_PASSWORD` | empty | Optional credentials for the first admin account, used only when there are no users yet. Without them a random password is generated and logged. |
+| `NXWATCH_SESSION_DAYS` | `14` | How long a sign-in stays valid |
 | `NXWATCH_DATA_DIR` | `/data` | Where the SQLite database lives; mount a volume here |
 | `NXWATCH_PORT` | `8080` | Port of the web server inside the container |
 | `NXWATCH_FORWARDED_ALLOW_IPS` | `*` | Reverse proxies whose `X-Forwarded-*` headers are trusted. The default trusts any proxy; set your proxy's IP if the container's port is also reachable directly. |
 | `NXWATCH_SCHEDULER_TICK` | `30` | Seconds between schedule checks |
 
 Everything else, including DNS resolvers and SMTP, is set in the web UI and stored in the database.
+
+### Users and sign-in
+
+- **Roles:** admins can change everything; read-only users can view every page and change only their own password. Manage users under **User management** (admins only).
+- **Passwords:** at least 12 characters, stored as argon2id hashes. New users can get a generated password, shown once, and can be asked to choose their own at the first sign-in.
+- **Sessions:** a sign-in lasts 14 days. Changing or resetting a password signs that user out everywhere.
+- **Protection:** at least one admin always remains, failed sign-ins are rate-limited, and cross-site form posts are blocked.
+- **Locked out?** Reset any user's password from the command line:
+
+  ```bash
+  docker exec -it nxwatch python -m nxwatch reset-password admin
+  ```
+
+  `python -m nxwatch list-users` lists all accounts.
+
+Upgrading from 0.1.x, which used HTTP basic auth: if `NXWATCH_USERNAME` and `NXWATCH_PASSWORD` are still set, they become the first admin account, so you can sign in as before. You can remove them afterwards.
 
 ### Behind a reverse proxy
 

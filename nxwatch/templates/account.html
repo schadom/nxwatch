@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Your account{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Your account</h1>
+    <p class="lead">Signed in as <strong>{{ user.username }}</strong> · {{ roles[user.role] }}</p>
+  </div>
+</header>
+
+{% if user.must_change %}
+<div class="flash warn" role="alert">Choose a new password before you continue. The current one was generated for you, for example on first start or by an admin.</div>
+{% endif %}
+
+<form method="post" action="/account/password" class="card stack narrow">
+  <h2>Change password</h2>
+  <div class="field"><label for="current">Current password</label>
+    <input id="current" name="current" type="password" autocomplete="current-password" required></div>
+  <div class="field"><label for="new">New password</label>
+    <input id="new" name="new" type="password" autocomplete="new-password" minlength="{{ min_length }}" required>
+    <span class="note">At least {{ min_length }} characters. A passphrase of several words works well.</span></div>
+  <div class="field"><label for="confirm">New password again</label>
+    <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="{{ min_length }}" required></div>
+  <div class="row between"><span class="note">Changing it signs out your other sessions.</span><button class="btn primary" type="submit">Change password</button></div>
+</form>
+{% endblock %}
