@@ -13,6 +13,7 @@ It works by asking DNS, not the registry: a name whose lookup returns `NXDOMAIN`
 - **Dashboard:** free domains over time and changes per day, across all watches or per watch.
 - **Email:** SMTP with STARTTLS, SSL/TLS or none, with authentication. Reports after each run, warnings when scans fail, and instant alerts for names on your wanted list.
 - **Users:** sign-in with admin and read-only roles, argon2id password hashing, and a random admin password on first start.
+- **Dark mode:** follows your system setting, or pick System, Light or Dark at the bottom of the sidebar. The choice is remembered per browser.
 
 ## Quick start
 
