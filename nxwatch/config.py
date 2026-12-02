@@ -14,7 +14,9 @@ PASSWORD = os.environ.get("NXWATCH_PASSWORD", "")
 HOST = os.environ.get("NXWATCH_HOST", "0.0.0.0")
 PORT = int(os.environ.get("NXWATCH_PORT", "8080"))
 # Reverse proxies whose X-Forwarded-* headers are trusted (comma-separated IPs, or "*").
-FORWARDED_ALLOW_IPS = os.environ.get("NXWATCH_FORWARDED_ALLOW_IPS", "127.0.0.1")
+# The default trusts any proxy, since NXwatch usually runs behind one on a Docker network
+# whose address isn't known in advance. Set specific IPs if the container is reachable directly.
+FORWARDED_ALLOW_IPS = os.environ.get("NXWATCH_FORWARDED_ALLOW_IPS", "*")
 
 # Time zone for schedules and displayed times.
 try:

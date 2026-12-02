@@ -56,10 +56,14 @@ volumes:
 | `NXWATCH_USERNAME`, `NXWATCH_PASSWORD` | empty | Enable HTTP basic auth for the web UI. **Set these** unless the UI is only reachable by you, because it stores your SMTP password. |
 | `NXWATCH_DATA_DIR` | `/data` | Where the SQLite database lives; mount a volume here |
 | `NXWATCH_PORT` | `8080` | Port of the web server inside the container |
-| `NXWATCH_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Reverse proxies whose `X-Forwarded-*` headers are trusted |
+| `NXWATCH_FORWARDED_ALLOW_IPS` | `*` | Reverse proxies whose `X-Forwarded-*` headers are trusted. The default trusts any proxy; set your proxy's IP if the container's port is also reachable directly. |
 | `NXWATCH_SCHEDULER_TICK` | `30` | Seconds between schedule checks |
 
 Everything else, including DNS resolvers and SMTP, is set in the web UI and stored in the database.
+
+### Behind a reverse proxy
+
+NXwatch works behind a TLS proxy such as Nginx Proxy Manager, Traefik or Caddy. Point the proxy at port 8080 of the container; the proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` headers are honoured, and all links in the UI are relative. Serve NXwatch at the root of its own host name (e.g. `nxwatch.example.com`), not under a sub-path.
 
 ## DNS resolvers
 

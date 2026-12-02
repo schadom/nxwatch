@@ -79,6 +79,22 @@ def test_full_flow(app_env):
     assert client.get("/settings").status_code == 200
 
 
+def test_no_absolute_http_links_behind_proxy(app_env):
+    page = app_env.get("/", headers={"x-forwarded-proto": "https", "host": "nxwatch.example.com"}).text
+    assert "http://" not in page
+    assert 'href="/static/style.css' in page
+
+
+def test_post_through_https_proxy_allowed(app_env):
+    r = app_env.post(
+        "/settings/notify",
+        data={"wanted": "qty.at"},
+        headers={"origin": "https://nxwatch.example.com", "host": "nxwatch.example.com", "x-forwarded-proto": "https"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+
+
 def test_cross_site_post_blocked(app_env):
     r = app_env.post("/settings/notify", data={}, headers={"origin": "https://evil.example"})
     assert r.status_code == 403
