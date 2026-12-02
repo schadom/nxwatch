@@ -1,7 +1,10 @@
 """DNS lookups and the scan logic: rotation, retry, comparison and confirmation."""
 
 import asyncio
+import collections
+import threading
 import time
+from datetime import datetime
 
 import dns.asyncquery
 import dns.exception
@@ -43,8 +46,11 @@ async def query_status(domain: str, server: str, timeout: float = 3.0, recursive
     return dns.rcode.to_text(response.rcode())
 
 
+LOG_SIZE = 2000  # lookups kept in memory per running scan, for the live view
+
+
 class Progress:
-    """Shared, thread-readable progress of one scan."""
+    """Shared, thread-readable progress of one scan, with a short log of its latest lookups."""
 
     def __init__(self, total: int):
         self.total = total
@@ -53,6 +59,32 @@ class Progress:
         self.phase = "scan"
         self.started = time.monotonic()
         self.phase_started = self.started
+        self.seq = 0
+        self.events = collections.deque(maxlen=LOG_SIZE)
+        self.lock = threading.Lock()
+
+    def log(self, domain: str, server: str, status: str, ms: float, detail: str = "") -> None:
+        """Record one lookup for the live view (called from the scan thread)."""
+        with self.lock:
+            self.seq += 1
+            self.events.append({
+                "s": self.seq,
+                "t": datetime.now().strftime("%H:%M:%S.%f")[:-3],
+                "p": self.phase,
+                "d": domain,
+                "r": server,
+                "st": status,
+                "ms": round(ms),
+                "x": detail,
+            })
+
+    def events_after(self, seq: int, limit: int = 500) -> list:
+        """Log entries newer than `seq`; at most the latest `limit` of them."""
+        with self.lock:
+            if not self.events or self.events[-1]["s"] <= seq:
+                return []
+            newer = [e for e in self.events if e["s"] > seq]
+        return newer[-limit:]
 
     def set_phase(self, phase: str):
         self.phase = phase
@@ -92,12 +124,15 @@ async def lookup_many(items, resolvers, lookup, parallel, timeout, progress=None
             if cancel is not None and cancel.is_set():
                 raise Cancelled()
             res = resolvers[idx]
+            start = time.perf_counter()
             status = await lookup(domain, res["address"], timeout, bool(res.get("recursive", 1)))
             results[domain] = (status, idx)
-            if progress is not None and count_progress:
-                progress.checked += 1
-                if status not in DEFINITIVE:
-                    progress.failed += 1
+            if progress is not None:
+                progress.log(domain, res["address"], status, (time.perf_counter() - start) * 1000)
+                if count_progress:
+                    progress.checked += 1
+                    if status not in DEFINITIVE:
+                        progress.failed += 1
 
     workers = [asyncio.create_task(worker()) for _ in range(max(1, int(parallel)))]
     try:
@@ -125,7 +160,7 @@ async def scan(domains, resolvers, lookup, parallel=10, timeout=3.0, retries=1, 
             break
         if progress is not None:
             progress.set_phase("retry")
-        again = await lookup_many(failed, resolvers, lookup, parallel, timeout, None, cancel, count_progress=False)
+        again = await lookup_many(failed, resolvers, lookup, parallel, timeout, progress, cancel, count_progress=False)
         for d, (s, idx) in again.items():
             if s in DEFINITIVE:
                 raw[d] = (s, idx)
@@ -174,17 +209,22 @@ def verdict(answers, mode: str = "all", min_agree: int = 3) -> str:
     return "UNSURE"
 
 
-async def confirm(candidates, resolvers, lookup, timeout=3.0, mode="all", cancel=None):
+async def confirm(candidates, resolvers, lookup, timeout=3.0, mode="all", cancel=None, progress=None):
     """Ask every resolver about each changed name. Returns {domain: verdict}."""
     min_agree = min(3, len(resolvers))
     out = {}
     for domain in candidates:
         if cancel is not None and cancel.is_set():
             raise Cancelled()
+        start = time.perf_counter()
         answers = await asyncio.gather(
             *(lookup(domain, r["address"], timeout, bool(r.get("recursive", 1))) for r in resolvers)
         )
         out[domain] = verdict(answers, mode, min_agree)
+        if progress is not None:
+            counts = collections.Counter(answers)
+            detail = ", ".join(f"{k} ×{v}" for k, v in counts.most_common())
+            progress.log(domain, "all resolvers", out[domain], (time.perf_counter() - start) * 1000, detail)
     return out
 
 

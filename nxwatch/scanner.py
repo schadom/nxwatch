@@ -75,7 +75,8 @@ async def run_scan(run_id: int, progress, cancel, lookup=dnscheck.query_status) 
         new_state, candidates = dnscheck.merge(prev, scanned)
         progress.set_phase("confirm")
         confirmations = await dnscheck.confirm(
-            candidates, resolvers, lookup, timeout=watch["timeout"], mode=watch["confirm_mode"], cancel=cancel
+            candidates, resolvers, lookup, timeout=watch["timeout"], mode=watch["confirm_mode"], cancel=cancel,
+            progress=progress,
         )
         became_free, registered, unconfirmed = dnscheck.apply_confirmations(prev, new_state, confirmations)
 
