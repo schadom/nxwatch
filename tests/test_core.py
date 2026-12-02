@@ -133,3 +133,26 @@ def test_cancel_stops_scan():
     cancel.set()
     with pytest.raises(dnscheck.Cancelled):
         asyncio.run(dnscheck.scan(list(truth), RESOLVERS, fake_lookup(truth), cancel=cancel))
+
+
+def test_progress_log_keeps_latest_and_pages_by_sequence():
+    p = dnscheck.Progress(0)
+    for i in range(dnscheck.LOG_SIZE + 10):
+        p.log(f"d{i}.at", "1.1.1.1", "NXDOMAIN", 5)
+    assert len(p.events) == dnscheck.LOG_SIZE
+    assert p.events[0]["s"] == 11
+    newest = p.events_after(dnscheck.LOG_SIZE + 5)
+    assert [e["d"] for e in newest] == [f"d{i}.at" for i in range(dnscheck.LOG_SIZE + 5, dnscheck.LOG_SIZE + 10)]
+    assert p.events_after(10**9) == []
+    assert len(p.events_after(0, limit=50)) == 50
+
+
+def test_scan_and_confirm_write_live_log():
+    truth = {"a.at": "NXDOMAIN", "b.at": "NOERROR"}
+    p = dnscheck.Progress(2)
+    asyncio.run(dnscheck.scan(list(truth), RESOLVERS, fake_lookup(truth), progress=p))
+    asyncio.run(dnscheck.confirm(["a.at"], RESOLVERS, fake_lookup(truth), progress=p))
+    entries = list(p.events)
+    assert {e["d"] for e in entries if e["p"] == "scan"} == {"a.at", "b.at"}
+    conf = [e for e in entries if e["r"] == "all resolvers"]
+    assert conf and conf[0]["st"] == "NXDOMAIN" and "NXDOMAIN ×5" in conf[0]["x"]

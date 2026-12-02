@@ -59,6 +59,12 @@ class JobManager:
                 return True
         return False
 
+    def progress(self, run_id: int):
+        """The live Progress of a running scan, or None once it has finished."""
+        with self.lock:
+            job = self.running.get(run_id)
+            return job[0] if job else None
+
     def snapshot(self) -> dict:
         """Progress of running jobs and the queue order, for the UI."""
         with self.lock:

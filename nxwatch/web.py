@@ -602,12 +602,58 @@ def jobs_page(request: Request):
     for h in history:
         h["duration"] = run_duration(h)
     return render(request, "jobs.html", active="jobs", running=running, queued=queued, history=history,
-                  watches=watches, refresh=bool(running or queued))
+                  watches=watches, live_reload=bool(running or queued))
 
 
 @app.get("/api/jobs")
 def api_jobs():
     return JSONResponse(manager.snapshot())
+
+
+LIVE_TICK = 0.5  # seconds between live-view updates
+
+
+def live_stats(prog) -> dict:
+    return {
+        "checked": prog.checked,
+        "total": prog.total,
+        "failed": prog.failed,
+        "phase": prog.phase,
+        "rate": round(prog.rate, 1),
+        "elapsed": fmt_duration(prog.elapsed),
+        "remaining": fmt_duration(prog.remaining) if prog.remaining is not None else None,
+    }
+
+
+@app.get("/jobs/{run_id}/live")
+async def jobs_live(request: Request, run_id: int, after: int = 0):
+    """Server-sent events: the latest lookups of a running scan, like `tail -f`."""
+    last_id = request.headers.get("last-event-id", "")
+    last = int(last_id) if last_id.isdigit() else max(0, after)
+
+    async def stream():
+        nonlocal last
+        yield "retry: 3000\n\n"
+        while True:
+            if await request.is_disconnected():
+                return
+            prog = manager.progress(run_id)
+            if prog is None:
+                yield "event: end\ndata: {}\n\n"
+                return
+            events = prog.events_after(last)
+            if events:
+                last = events[-1]["s"]
+            payload = json.dumps({"events": events, "stats": live_stats(prog)}, separators=(",", ":"))
+            yield f"id: {last}\ndata: {payload}\n\n"
+            await asyncio.sleep(LIVE_TICK)
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        # X-Accel-Buffering stops nginx-based proxies (e.g. Nginx Proxy Manager) from buffering the stream.
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/jobs/start")

@@ -98,3 +98,36 @@ def test_theme_assets(app_env):
     assert app_env.get("/static/theme.js").status_code == 200
     login = app_env.__class__(app_env.app).get("/login").text
     assert "/static/theme.js" in login
+
+
+def test_live_view_stream(app_env):
+    import json
+
+    from nxwatch import dnscheck
+    from nxwatch.jobs import manager
+
+    # A finished (or unknown) run ends the stream at once.
+    r = app_env.get("/jobs/999/live")
+    assert r.status_code == 200 and "event: end" in r.text
+    assert r.headers["x-accel-buffering"] == "no"
+
+    # A running scan streams its latest lookups, then ends when the scan is gone.
+    prog = dnscheck.Progress(3)
+    for d in ("a.at", "b.at", "c.at"):
+        prog.log(d, "1.1.1.1", "NXDOMAIN", 4)
+    manager.running[4242] = (prog, threading.Event())
+    # End the "scan" shortly after the stream starts, so the response completes.
+    timer = threading.Timer(0.3, manager.running.pop, args=(4242, None))
+    timer.start()
+    try:
+        r = app_env.get("/jobs/4242/live?after=1")
+    finally:
+        timer.cancel()
+        manager.running.pop(4242, None)
+    data = json.loads(next(line[6:] for line in r.text.splitlines() if line.startswith("data: {\"events")))
+    assert r.text.rstrip().endswith("data: {}")
+    assert [e["d"] for e in data["events"]] == ["b.at", "c.at"]
+    assert data["stats"]["total"] == 3
+
+    page = app_env.get("/jobs").text
+    assert 'id="live"' in page and "/static/jobs.js" in page

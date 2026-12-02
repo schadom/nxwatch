@@ -9,6 +9,7 @@ It works by asking DNS, not the registry: a name whose lookup returns `NXDOMAIN`
 - **Watches:** pick domain endings (`.at`, `.co.at`, `.com`, any other), name lengths (1–7) and characters (letters, digits, hyphens), with optional patterns (`?a?a`) and excluded characters. Each watch has its own schedule (daily, weekly, cron or manual).
 - **Careful scanning:** lookups rotate across your DNS resolvers, failed lookups are retried on a different resolver, and every change is confirmed by asking all resolvers before it is reported. Failed lookups never produce false alerts.
 - **Scan jobs:** live progress, time left and lookup rate for the running scan, a queue, cancel buttons and a full history. Scans run one at a time.
+- **Live view:** watch a running scan's lookups stream in, like `tail -f`: name, resolver, answer and response time, with filters for free, registered and failed lookups.
 - **Domain browser:** free, registered, became free, newly registered and unclear names, with search, patterns, filters and CSV export.
 - **Dashboard:** free domains over time and changes per day, across all watches or per watch.
 - **Email:** SMTP with STARTTLS, SSL/TLS or none, with authentication. Reports after each run, warnings when scans fail, and instant alerts for names on your wanted list.
@@ -84,7 +85,7 @@ Upgrading from 0.1.0, which used HTTP basic auth: if `NXWATCH_USERNAME` and `NXW
 
 ### Behind a reverse proxy
 
-NXwatch works behind a TLS proxy such as Nginx Proxy Manager, Traefik or Caddy. Point the proxy at port 8080 of the container; the proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` headers are honoured, and all links in the UI are relative. Serve NXwatch at the root of its own host name (e.g. `nxwatch.example.com`), not under a sub-path.
+NXwatch works behind a TLS proxy such as Nginx Proxy Manager, Traefik or Caddy. Point the proxy at port 8080 of the container. The live view uses server-sent events; NXwatch sends `X-Accel-Buffering: no` so nginx-based proxies don't buffer them. The proxy's `X-Forwarded-Proto` and `X-Forwarded-Host` headers are honoured, and all links in the UI are relative. Serve NXwatch at the root of its own host name (e.g. `nxwatch.example.com`), not under a sub-path.
 
 ## DNS resolvers
 

@@ -1,6 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Scan jobs{% endblock %}
+{% block title %}Scan jobs
+<dialog id="live" class="live" aria-labelledby="live-title">
+  <div class="live-head">
+    <div>
+      <h2 id="live-title">Live view · <span id="live-name"></span></h2>
+      <p class="small muted" id="live-stats" aria-live="polite">Connecting…</p>
+    </div>
+    <button class="btn icon" type="button" id="live-close" aria-label="Close live view">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="live-tools">
+    <label for="live-filter" class="small">Show</label>
+    <select id="live-filter">
+      <option value="all">All lookups</option>
+      <option value="free">Free (NXDOMAIN)</option>
+      <option value="taken">Registered (NOERROR)</option>
+      <option value="fail">No clear answer</option>
+      <option value="confirm">Confirmations</option>
+    </select>
+    <label class="check small"><input type="checkbox" id="live-follow" checked> Follow</label>
+    <button class="btn small" type="button" id="live-pause" aria-pressed="false">Pause</button>
+    <button class="btn small" type="button" id="live-clear">Clear</button>
+    <span class="small muted grow-right" id="live-count"></span>
+  </div>
+  <div id="live-log" class="live-log" data-filter="all" role="log" aria-label="Latest lookups" tabindex="0"></div>
+  <p class="note">Shows the most recent lookups; up to 2,000 lines are kept. Close with Esc.</p>
+</dialog>
+<script src="/static/jobs.js?v={{ version }}" defer></script>
+{% endblock %}
 {% block content %}
+<div id="jobs-page" data-live-reload="{{ '1' if live_reload else '0' }}" hidden></div>
 <header class="page-head">
   <div>
     <h1>Scan jobs</h1>
@@ -24,10 +54,15 @@
         <div><h3>{{ j.watch_name }}</h3>
           <p class="muted small">Started {{ 'manually' if j.trigger == 'manual' else 'by schedule' }} · {{ j.started_at|dt }}</p></div>
       </div>
-      {% if j.cancelling %}<span class="pill grey">Cancelling…</span>{% elif not is_admin %}<span></span>{% else %}
-      <form method="post" action="/jobs/{{ j.id }}/cancel" onsubmit="return confirm('Cancel this scan? Results from this run are discarded, and the saved state stays as it was after the last complete run.')">
-        <button class="btn danger" type="submit">Cancel scan</button>
-      </form>{% endif %}
+      <div class="actions">
+        <button class="btn" type="button" data-live="{{ j.id }}" data-name="{{ j.watch_name }}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg>&nbsp;Live view
+        </button>
+        {% if j.cancelling %}<span class="pill grey">Cancelling…</span>{% elif is_admin %}
+        <form method="post" action="/jobs/{{ j.id }}/cancel" onsubmit="return confirm('Cancel this scan? Results from this run are discarded, and the saved state stays as it was after the last complete run.')">
+          <button class="btn danger" type="submit">Cancel scan</button>
+        </form>{% endif %}
+      </div>
     </div>
     <div class="progress-row"><strong>{{ j.checked|n }} of {{ j.total|n }} names checked</strong><span>{{ '%.1f'|format(j.pct) }}%</span></div>
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.pct|round|int }}" aria-label="Progress of {{ j.watch_name }}"><div style="width: {{ '%.1f'|format(j.pct) }}%"></div></div>
@@ -95,4 +130,33 @@
   <p class="muted">No finished scans yet.</p>
   {% endif %}
 </section>
+
+<dialog id="live" class="live" aria-labelledby="live-title">
+  <div class="live-head">
+    <div>
+      <h2 id="live-title">Live view · <span id="live-name"></span></h2>
+      <p class="small muted" id="live-stats" aria-live="polite">Connecting…</p>
+    </div>
+    <button class="btn icon" type="button" id="live-close" aria-label="Close live view">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="live-tools">
+    <label for="live-filter" class="small">Show</label>
+    <select id="live-filter">
+      <option value="all">All lookups</option>
+      <option value="free">Free (NXDOMAIN)</option>
+      <option value="taken">Registered (NOERROR)</option>
+      <option value="fail">No clear answer</option>
+      <option value="confirm">Confirmations</option>
+    </select>
+    <label class="check small"><input type="checkbox" id="live-follow" checked> Follow</label>
+    <button class="btn small" type="button" id="live-pause" aria-pressed="false">Pause</button>
+    <button class="btn small" type="button" id="live-clear">Clear</button>
+    <span class="small muted grow-right" id="live-count"></span>
+  </div>
+  <div id="live-log" class="live-log" data-filter="all" role="log" aria-label="Latest lookups" tabindex="0"></div>
+  <p class="note">Shows the most recent lookups; up to 2,000 lines are kept. Close with Esc.</p>
+</dialog>
+<script src="/static/jobs.js?v={{ version }}" defer></script>
 {% endblock %}
