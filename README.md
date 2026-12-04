@@ -4,6 +4,19 @@ NXwatch watches domain name spaces, such as every 3-letter `.at` name, and tells
 
 It works by asking DNS, not the registry: a name whose lookup returns `NXDOMAIN` has no entry in its zone and is a **candidate** for registration. Always confirm a name with the registry or a registrar before you rely on it, since a name can be registered without being in DNS, or held in a waiting period.
 
+## Screenshots
+
+![Dashboard: free domains, recent changes and charts across all watches](docs/screenshots/dashboard.png)
+
+| | |
+|---|---|
+| ![Domain browser on the "Became free" tab](docs/screenshots/domains.png) | ![Live view of a running scan](docs/screenshots/live-view.png) |
+| **Domains:** browse free, registered and changed names, with filters and CSV export. | **Live view:** follow a running scan's lookups as they happen. |
+| ![Scan settings for a watch](docs/screenshots/scan-settings.png) | ![User management](docs/screenshots/users.png) |
+| **Scan settings:** domain endings, name lengths, characters, schedule and speed, with an estimate per run. | **User management:** admin and read-only users. |
+
+<sub>Screenshots use sample data and a local test DNS server.</sub>
+
 ## Features
 
 - **Watches:** pick domain endings (`.at`, `.co.at`, `.com`, any other), name lengths (1–7) and characters (letters, digits, hyphens), with optional patterns (`?a?a`) and excluded characters. Each watch has its own schedule (daily, weekly, cron or manual).
