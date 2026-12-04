@@ -76,7 +76,9 @@ def build_report(run: dict, became_free, registered, unconfirmed_count: int, inc
         lines += ["First run for this watch: baseline created, no changes to report.", ""]
     lines += [
         f"Free now: {run['free']:,} of {run['total']:,} scanned names",
-        f"Failed lookups after retry: {run['failed']:,}",
+        f"Failed lookups after retry: {run['failed']:,}"
+        + (f" (broken DNS: {run['broken_dns']:,}, no answer: {run['no_answer']:,})"
+           if run.get("broken_dns") is not None else ""),
         f"Unconfirmed changes (resolvers disagreed): {unconfirmed_count:,}",
         "",
         f"Became FREE ({len(became_free)}):",

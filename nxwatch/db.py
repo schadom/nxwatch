@@ -48,7 +48,9 @@ CREATE TABLE IF NOT EXISTS runs (
     registered_total INTEGER,
     became_free INTEGER,
     newly_registered INTEGER,
-    failed INTEGER,
+    failed INTEGER,                  -- broken_dns + no_answer
+    broken_dns INTEGER,              -- SERVFAIL after retry: usually registered domains with broken DNS
+    no_answer INTEGER,               -- timeouts and other errors after retry: resolver or network trouble
     unconfirmed INTEGER,
     baseline INTEGER NOT NULL DEFAULT 0,
     error TEXT,
@@ -154,15 +156,31 @@ def session():
         conn.close()
 
 
+# Columns added after the first release: (table, column, type). Added on start if missing.
+MIGRATIONS = [
+    ("runs", "broken_dns", "INTEGER"),
+    ("runs", "no_answer", "INTEGER"),
+]
+
+
+def migrate(conn) -> None:
+    for table, column, kind in MIGRATIONS:
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+
+
 def init_schema() -> None:
     """Create missing tables without touching runs (safe while the server is running)."""
     with session() as conn:
         conn.executescript(SCHEMA)
+        migrate(conn)
 
 
 def init() -> None:
     with session() as conn:
         conn.executescript(SCHEMA)
+        migrate(conn)
         if conn.execute("SELECT COUNT(*) FROM resolvers").fetchone()[0] == 0:
             conn.executemany(
                 "INSERT INTO resolvers (address, provider) VALUES (?, ?)", DEFAULT_RESOLVERS

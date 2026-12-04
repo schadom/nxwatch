@@ -1,3 +1,3 @@
 """NXwatch: watch domain name spaces for names that become free or get registered."""
 
-__version__ = "0.1.3"
+__version__ = "0.1.4"

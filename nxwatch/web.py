@@ -618,6 +618,8 @@ def live_stats(prog) -> dict:
         "checked": prog.checked,
         "total": prog.total,
         "failed": prog.failed,
+        "broken": prog.broken,
+        "no_answer": prog.no_answer,
         "phase": prog.phase,
         "rate": round(prog.rate, 1),
         "elapsed": fmt_duration(prog.elapsed),

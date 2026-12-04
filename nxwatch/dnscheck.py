@@ -17,6 +17,31 @@ DEFINITIVE = ("NOERROR", "NXDOMAIN")
 FREE = "NXDOMAIN"
 TAKEN = "NOERROR"
 
+# Lookups without a clear answer fall into two groups:
+#  - BROKEN: the resolver answered SERVFAIL. It reached the domain's zone but couldn't resolve it,
+#    which almost always means a registered domain whose own name servers are broken or lame.
+#  - NO_ANSWER: timeouts, network errors and other response codes (REFUSED, FORMERR, ...). These
+#    point at the resolver or the network, not at the domain.
+BROKEN = "broken"
+NO_ANSWER = "no_answer"
+
+
+def failure_kind(status: str):
+    """BROKEN, NO_ANSWER, or None for a definitive answer."""
+    if status in DEFINITIVE:
+        return None
+    return BROKEN if status == "SERVFAIL" else NO_ANSWER
+
+
+def count_failures(statuses) -> dict:
+    """{'broken': n, 'no_answer': n} for an iterable of statuses."""
+    counts = {BROKEN: 0, NO_ANSWER: 0}
+    for status in statuses:
+        kind = failure_kind(status)
+        if kind:
+            counts[kind] += 1
+    return counts
+
 
 def split_server(server: str):
     """'1.1.1.1' or '127.0.0.1:5353' -> (host, port). Plain IPv6 addresses have no port."""
@@ -55,7 +80,8 @@ class Progress:
     def __init__(self, total: int):
         self.total = total
         self.checked = 0
-        self.failed = 0
+        self.broken = 0
+        self.no_answer = 0
         self.phase = "scan"
         self.started = time.monotonic()
         self.phase_started = self.started
@@ -85,6 +111,18 @@ class Progress:
                 return []
             newer = [e for e in self.events if e["s"] > seq]
         return newer[-limit:]
+
+    @property
+    def failed(self) -> int:
+        return self.broken + self.no_answer
+
+    def count_failure(self, status: str, step: int = 1) -> None:
+        """Add (or with step=-1, remove) one failed lookup of this status."""
+        kind = failure_kind(status)
+        if kind == BROKEN:
+            self.broken += step
+        elif kind == NO_ANSWER:
+            self.no_answer += step
 
     def set_phase(self, phase: str):
         self.phase = phase
@@ -131,8 +169,7 @@ async def lookup_many(items, resolvers, lookup, parallel, timeout, progress=None
                 progress.log(domain, res["address"], status, (time.perf_counter() - start) * 1000)
                 if count_progress:
                     progress.checked += 1
-                    if status not in DEFINITIVE:
-                        progress.failed += 1
+                    progress.count_failure(status)
 
     workers = [asyncio.create_task(worker()) for _ in range(max(1, int(parallel)))]
     try:
@@ -162,10 +199,13 @@ async def scan(domains, resolvers, lookup, parallel=10, timeout=3.0, retries=1, 
             progress.set_phase("retry")
         again = await lookup_many(failed, resolvers, lookup, parallel, timeout, progress, cancel, count_progress=False)
         for d, (s, idx) in again.items():
-            if s in DEFINITIVE:
-                raw[d] = (s, idx)
-                if progress is not None:
-                    progress.failed -= 1
+            old, first_idx = raw[d]
+            if progress is not None:
+                progress.count_failure(old, -1)
+                progress.count_failure(s)
+            # A definitive answer wins. A new failure replaces the old one, so the latest reason counts,
+            # but keeps the first resolver index so the next retry moves on to yet another resolver.
+            raw[d] = (s, idx) if s in DEFINITIVE else (s, first_idx)
     return {d: s for d, (s, _) in raw.items()}
 
 

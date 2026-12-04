@@ -268,6 +268,7 @@ code, .mono { font-family: var(--mono); }
 .nowrap { white-space: nowrap; }
 .free-text { color: var(--free-fg); font-weight: 600; }
 .taken-text { color: var(--taken-fg); font-weight: 600; }
+.warn-text { color: var(--warn-fg); font-weight: 600; }
 
 /* Messages */
 .flash { padding: 12px 16px; border-radius: 10px; border: 1px solid; }
@@ -451,11 +452,14 @@ fieldset[disabled] .chip span { cursor: default; }
 .live-log .line.free { color: #7dd3fc; }
 .live-log .line.taken { color: #94a3b8; }
 .live-log .line.fail { color: #fdba74; }
+.live-log .line.noanswer { color: #fca5a5; }
 .live-log .line.confirm { color: #c4b5fd; }
 .live-log .note-line { color: #e2e8f0; padding-top: 6px; }
 .live-log[data-filter="free"] .line:not(.free):not(.note-line),
 .live-log[data-filter="taken"] .line:not(.taken):not(.note-line),
 .live-log[data-filter="fail"] .line:not(.fail):not(.note-line),
+.live-log[data-filter="broken"] .line:not(.broken):not(.note-line),
+.live-log[data-filter="noanswer"] .line:not(.noanswer):not(.note-line),
 .live-log[data-filter="confirm"] .line:not(.confirm):not(.note-line) { display: none; }
 @media (max-width: 700px) { .live { padding: 14px; } .live-log { font-size: 12px; } }
 

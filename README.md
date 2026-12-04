@@ -22,7 +22,7 @@ It works by asking DNS, not the registry: a name whose lookup returns `NXDOMAIN`
 - **Watches:** pick domain endings (`.at`, `.co.at`, `.com`, any other), name lengths (1–7) and characters (letters, digits, hyphens), with optional patterns (`?a?a`) and excluded characters. Each watch has its own schedule (daily, weekly, cron or manual).
 - **Careful scanning:** lookups rotate across your DNS resolvers, failed lookups are retried on a different resolver, and every change is confirmed by asking all resolvers before it is reported. Failed lookups never produce false alerts.
 - **Scan jobs:** live progress, time left and lookup rate for the running scan, a queue, cancel buttons and a full history. Scans run one at a time.
-- **Live view:** watch a running scan's lookups stream in, like `tail -f`: name, resolver, answer and response time, with filters for free, registered and failed lookups.
+- **Live view:** watch a running scan's lookups stream in, like `tail -f`: name, resolver, answer and response time, with filters for free, registered, broken DNS and unanswered lookups.
 - **Domain browser:** free, registered, became free, newly registered and unclear names, with search, patterns, filters and CSV export.
 - **Dashboard:** free domains over time and changes per day, across all watches or per watch.
 - **Email:** SMTP with STARTTLS, SSL/TLS or none, with authentication. Reports after each run, warnings when scans fail, and instant alerts for names on your wanted list.
@@ -119,6 +119,11 @@ The defaults are Cloudflare (`1.1.1.1`, `1.0.0.1`), Google (`8.8.8.8`, `8.8.4.4`
 5. **Report:** state, history and changes are saved, and emails are sent.
 
 Cancelling a scan discards its results, so the saved state always reflects the last complete run.
+
+Lookups that still have no clear answer after the retry are counted in two groups on the Scan jobs page and in the report:
+
+- **Broken DNS** (`SERVFAIL`): the resolver reached the domain's zone but couldn't resolve the name. This almost always means a registered domain whose own name servers are broken or missing, so a few percent of a scan is normal and harmless.
+- **No answer** (timeouts, network errors, other response codes such as `REFUSED`): this points at the resolvers or the network. A high count means you should check your resolvers or lower the parallel lookups. The "many failed lookups" warning email only looks at this group.
 
 ## Development
 
