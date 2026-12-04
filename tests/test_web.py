@@ -131,3 +131,52 @@ def test_live_view_stream(app_env):
 
     page = app_env.get("/jobs").text
     assert 'id="live"' in page and "/static/jobs.js" in page
+
+
+def test_failed_lookups_split_in_runs_and_history(app_env):
+    from nxwatch import db
+
+    client = app_env
+    client.post(
+        "/watches/save",
+        data={"name": "Digits .at", "tlds": ["at"], "lengths": ["2"], "charsets": ["digits"],
+              "freq": "manual", "parallel": "5", "timeout": "1", "retries": "1", "confirm_mode": "all", "enabled": "1"},
+    )
+    truth = {f"{i:02d}.at": "NOERROR" for i in range(100)}
+    truth.update({"10.at": "SERVFAIL", "11.at": "SERVFAIL", "12.at": "TIMEOUT"})
+    run_id = run_scan_now(1, truth)
+    with db.session() as conn:
+        run = conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        assert (run["failed"], run["broken_dns"], run["no_answer"]) == (3, 2, 1)
+        # A run recorded before the split has only the total.
+        conn.execute(
+            "INSERT INTO runs (watch_id, watch_name, trigger, status, queued_at, started_at, finished_at, total, failed) "
+            "VALUES (1, 'old', 'manual', 'completed', ?, ?, ?, 100, 7)",
+            (db.now(), db.now(), db.now()),
+        )
+    page = client.get("/jobs").text
+    assert "Broken DNS" in page and "No answer" in page and "7 failed" in page
+    assert "(broken DNS: 2, no answer: 1)" in client.get(f"/runs/{run_id}/report").text
+
+
+def test_migration_adds_columns_to_old_database(tmp_path, monkeypatch):
+    import sqlite3
+
+    from nxwatch import config, db
+
+    path = tmp_path / "nxwatch.db"
+    old = sqlite3.connect(path)
+    # The schema as released before the split: the same, without the two new columns.
+    schema = "\n".join(line for line in db.SCHEMA.splitlines() 
+                       if not line.strip().startswith(("broken_dns ", "no_answer ")))
+    old.executescript(schema)
+    old.execute("INSERT INTO runs (watch_id, watch_name, trigger, status, queued_at, failed) "
+                "VALUES (1, 'w', 'manual', 'completed', '2026-01-01', 5)")
+    old.commit()
+    old.close()
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "DB_PATH", path)
+    db.init()
+    with db.session() as conn:
+        row = conn.execute("SELECT failed, broken_dns, no_answer FROM runs WHERE id=1").fetchone()
+    assert tuple(row) == (5, None, None)

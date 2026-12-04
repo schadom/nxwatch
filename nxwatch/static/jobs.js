@@ -25,7 +25,7 @@
     if (e.p === 'confirm') return 'confirm';
     if (e.st === 'NXDOMAIN') return 'free';
     if (e.st === 'NOERROR') return 'taken';
-    return 'fail';
+    return e.st === 'SERVFAIL' ? 'fail broken' : 'fail noanswer';
   }
 
   function pad(text, width) {
@@ -62,7 +62,8 @@
     var parts = [s.checked.toLocaleString() + ' of ' + s.total.toLocaleString() + ' checked',
       s.phase, Math.round(s.rate) + ' lookups/s', 'running ' + s.elapsed];
     if (s.remaining) parts.push(s.remaining + ' left');
-    if (s.failed) parts.push(s.failed.toLocaleString() + ' failed');
+    if (s.broken) parts.push(s.broken.toLocaleString() + ' broken DNS');
+    if (s.no_answer) parts.push(s.no_answer.toLocaleString() + ' no answer');
     statsEl.textContent = parts.join(' · ');
   }
 

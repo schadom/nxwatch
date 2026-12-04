@@ -3,11 +3,13 @@
 import logging
 
 from . import db, dnscheck, names, notify
-from .dnscheck import DEFINITIVE, FREE, TAKEN
+from .dnscheck import FREE, TAKEN
 
 log = logging.getLogger("nxwatch.scanner")
 
-FAILURE_WARN_SHARE = 0.05  # warn by email when more than 5% of lookups fail
+# Warn by email when more than 5% of lookups got no answer. Broken DNS (SERVFAIL) doesn't count:
+# it comes from registered domains with broken name servers, not from a resolver problem.
+FAILURE_WARN_SHARE = 0.05
 
 
 def load_state(conn, watch_id: int) -> dict:
@@ -62,7 +64,8 @@ async def run_scan(run_id: int, progress, cancel, lookup=dnscheck.query_status) 
         cancel=cancel,
     )
     progress.total = len(scanned)
-    failed = sum(1 for s in scanned.values() if s not in DEFINITIVE)
+    failures = dnscheck.count_failures(scanned.values())
+    failed = failures[dnscheck.BROKEN] + failures[dnscheck.NO_ANSWER]
 
     with db.session() as conn:
         prev = load_state(conn, watch["id"])
@@ -97,9 +100,10 @@ async def run_scan(run_id: int, progress, cancel, lookup=dnscheck.query_status) 
         )
         conn.execute(
             "UPDATE runs SET status='completed', finished_at=?, total=?, free=?, registered_total=?, "
-            "became_free=?, newly_registered=?, failed=?, unconfirmed=?, baseline=? WHERE id=?",
-            (at, len(scanned), free, taken, len(became_free), len(registered), failed, len(unconfirmed),
-             int(baseline), run_id),
+            "became_free=?, newly_registered=?, failed=?, broken_dns=?, no_answer=?, unconfirmed=?, baseline=? "
+            "WHERE id=?",
+            (at, len(scanned), free, taken, len(became_free), len(registered), failed,
+             failures[dnscheck.BROKEN], failures[dnscheck.NO_ANSWER], len(unconfirmed), int(baseline), run_id),
         )
         run = dict(conn.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone())
         report = notify.build_report(
@@ -108,10 +112,10 @@ async def run_scan(run_id: int, progress, cancel, lookup=dnscheck.query_status) 
         )
         conn.execute("UPDATE runs SET report=? WHERE id=?", (report, run_id))
 
-    send_notifications(settings, run, report, became_free, registered, failed)
+    send_notifications(settings, run, report, became_free, registered, failures[dnscheck.NO_ANSWER])
 
 
-def send_notifications(settings, run, report, became_free, registered, failed) -> None:
+def send_notifications(settings, run, report, became_free, registered, no_answer) -> None:
     if not settings.get("smtp_host"):
         return
     try:
@@ -134,12 +138,12 @@ def send_notifications(settings, run, report, became_free, registered, failed) -
             )
 
         total = run["total"] or 0
-        if settings.get("notify_failures", "1") == "1" and total and failed / total > FAILURE_WARN_SHARE:
+        if settings.get("notify_failures", "1") == "1" and total and no_answer / total > FAILURE_WARN_SHARE:
             notify.send_mail(
                 settings,
-                f"[NXwatch] Many failed lookups in {run['watch_name']}",
-                f"{failed:,} of {total:,} lookups failed after retry. Check your resolvers or lower the "
-                "number of parallel lookups.\n",
+                f"[NXwatch] Many lookups without an answer in {run['watch_name']}",
+                f"{no_answer:,} of {total:,} lookups got no answer after retry (timeouts or errors). "
+                "Check your resolvers or lower the number of parallel lookups.\n",
             )
     except Exception as exc:  # a mail problem must not fail the scan
         log.warning("Sending notifications failed: %s", exc)
