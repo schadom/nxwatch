@@ -16,7 +16,9 @@
       <option value="all">All lookups</option>
       <option value="free">Free (NXDOMAIN)</option>
       <option value="taken">Registered (NOERROR)</option>
-      <option value="fail">No clear answer</option>
+      <option value="fail">No clear answer (all)</option>
+      <option value="broken">Broken DNS (SERVFAIL)</option>
+      <option value="noanswer">No answer (timeouts, errors)</option>
       <option value="confirm">Confirmations</option>
     </select>
     <label class="check small"><input type="checkbox" id="live-follow" checked> Follow</label>
@@ -74,7 +76,8 @@
       <div><dt>Time left (est.)</dt><dd>{{ j.remaining|dur if j.remaining is not none else '—' }}</dd></div>
       <div><dt>Expected total</dt><dd>{{ j.expected|dur if j.expected is not none else '—' }}</dd></div>
       <div><dt>Lookups per second</dt><dd>{{ '%.0f'|format(j.rate) }}</dd></div>
-      <div><dt>Failed so far</dt><dd>{{ j.failed|n }}</dd></div>
+      <div><dt title="SERVFAIL: usually registered domains whose name servers are broken">Broken DNS so far</dt><dd>{{ j.broken|n }}</dd></div>
+      <div><dt title="Timeouts and other errors: resolver or network trouble">No answer so far</dt><dd>{{ j.no_answer|n }}</dd></div>
     </dl>
   </article>
   {% else %}
@@ -101,7 +104,7 @@
     <thead><tr>
       <th scope="col">Started</th><th scope="col">Watch</th><th scope="col">Duration</th>
       <th scope="col" class="r">Names</th><th scope="col" class="r">Free</th><th scope="col" class="r">Became free</th>
-      <th scope="col" class="r">Registered</th><th scope="col" class="r">Failed</th><th scope="col">Result</th><th scope="col" class="r">Report</th>
+      <th scope="col" class="r">Registered</th><th scope="col" class="r"><abbr title="SERVFAIL after retry: usually registered domains whose name servers are broken. Harmless; these names keep their last status.">Broken DNS</abbr></th><th scope="col" class="r"><abbr title="Timeouts and other errors after retry: resolver or network trouble. If this number is high, check your resolvers or lower the parallel lookups.">No answer</abbr></th><th scope="col">Result</th><th scope="col" class="r">Report</th>
     </tr></thead>
     <tbody>
     {% for h in history %}
@@ -113,7 +116,12 @@
         <td class="r">{{ h.free|n }}</td>
         <td class="r free-text">{{ h.became_free|n }}</td>
         <td class="r taken-text">{{ h.newly_registered|n }}</td>
-        <td class="r">{{ h.failed|n }}</td>
+        {% if h.broken_dns is not none %}
+        <td class="r">{{ h.broken_dns|n }}</td>
+        <td class="r{% if h.total and h.no_answer / h.total > 0.05 %} warn-text{% endif %}">{{ h.no_answer|n }}</td>
+        {% else %}
+        <td class="r muted" colspan="2" title="Scanned before NXwatch 0.1.4, which counted both together">{{ h.failed|n }} failed</td>
+        {% endif %}
         <td>
           {% if h.status == 'completed' and h.baseline %}<span class="pill grey">Baseline created</span>
           {% elif h.status == 'completed' and h.unconfirmed %}<span class="pill warn">Completed · {{ h.unconfirmed|n }} unconfirmed</span>
@@ -147,7 +155,9 @@
       <option value="all">All lookups</option>
       <option value="free">Free (NXDOMAIN)</option>
       <option value="taken">Registered (NOERROR)</option>
-      <option value="fail">No clear answer</option>
+      <option value="fail">No clear answer (all)</option>
+      <option value="broken">Broken DNS (SERVFAIL)</option>
+      <option value="noanswer">No answer (timeouts, errors)</option>
       <option value="confirm">Confirmations</option>
     </select>
     <label class="check small"><input type="checkbox" id="live-follow" checked> Follow</label>

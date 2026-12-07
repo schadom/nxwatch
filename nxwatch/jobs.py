@@ -73,6 +73,8 @@ class JobManager:
                     "total": p.total,
                     "checked": p.checked,
                     "failed": p.failed,
+                    "broken": p.broken,
+                    "no_answer": p.no_answer,
                     "phase": p.phase,
                     "elapsed": p.elapsed,
                     "rate": p.rate,

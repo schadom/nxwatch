@@ -156,3 +156,41 @@ def test_scan_and_confirm_write_live_log():
     assert {e["d"] for e in entries if e["p"] == "scan"} == {"a.at", "b.at"}
     conf = [e for e in entries if e["r"] == "all resolvers"]
     assert conf and conf[0]["st"] == "NXDOMAIN" and "NXDOMAIN ×5" in conf[0]["x"]
+
+
+def test_failure_kinds():
+    assert dnscheck.failure_kind("NXDOMAIN") is None
+    assert dnscheck.failure_kind("NOERROR") is None
+    assert dnscheck.failure_kind("SERVFAIL") == dnscheck.BROKEN
+    for status in ("TIMEOUT", "ERROR", "REFUSED", "FORMERR"):
+        assert dnscheck.failure_kind(status) == dnscheck.NO_ANSWER
+    counts = dnscheck.count_failures(["NXDOMAIN", "SERVFAIL", "SERVFAIL", "TIMEOUT", "NOERROR", "REFUSED"])
+    assert counts == {dnscheck.BROKEN: 2, dnscheck.NO_ANSWER: 2}
+
+
+def test_scan_counts_broken_and_unanswered_separately():
+    # b0/b1 are broken on every resolver, t0 times out everywhere, r0 recovers on retry,
+    # x0 times out first and then gets SERVFAIL, so its latest reason (broken) counts.
+    def lookup_for(domain, server):
+        if domain.startswith("b"):
+            return "SERVFAIL"
+        if domain == "t0.at":
+            return "TIMEOUT"
+        if domain == "r0.at":
+            return "TIMEOUT" if server == "10.0.0.1" else "NXDOMAIN"
+        if domain == "x0.at":
+            return "TIMEOUT" if server == "10.0.0.2" else "SERVFAIL"
+        return "NOERROR"
+
+    async def lookup(domain, server, timeout, recursive):
+        return lookup_for(domain, server)
+
+    # Order fixes the first resolver: index i uses RESOLVERS[i % 5].
+    domains = ["r0.at", "x0.at", "b0.at", "b1.at", "t0.at", "ok.at"]
+    progress = dnscheck.Progress(len(domains))
+    result = asyncio.run(dnscheck.scan(domains, RESOLVERS, lookup, parallel=1, retries=1, progress=progress))
+    assert result["r0.at"] == "NXDOMAIN"
+    assert result["x0.at"] == "SERVFAIL"
+    assert (progress.broken, progress.no_answer, progress.failed) == (3, 1, 4)
+    counts = dnscheck.count_failures(result.values())
+    assert counts == {dnscheck.BROKEN: progress.broken, dnscheck.NO_ANSWER: progress.no_answer}
